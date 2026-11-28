@@ -19,15 +19,9 @@ from .contracts import (
     collect_evidence_ids,
     parse_txt,
 )
-from .guardrails import MAX_REPLIES, MAX_TRANSCRIPT_BYTES, validation_summary
 from .presentation import TxtAnalysis, project_checklist, visit_facts
 from .prompts import PROMPT_VERSION, RESOURCES, load_prompt, with_schema
-from .transport import (
-    CodexTransport,
-    ModelSecurityError,
-    ModelTransport,
-    ModelTransportError,
-)
+from .transport import CodexTransport, ModelTransport, ModelTransportError
 from .verification import verify_dispute, verify_offer_origin
 
 DEFAULT_CONFIG = RESOURCES / "checklists" / "registry.json"
@@ -43,8 +37,6 @@ ROLE_PREFIX = {
 
 def parse_consultation(text: str) -> Transcript:
     source = text.removeprefix("\ufeff")
-    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", source):
-        raise ValueError("TXT содержит недопустимые управляющие символы")
     lines = [
         (number, line.strip())
         for number, line in enumerate(source.splitlines(), 1)
@@ -52,8 +44,6 @@ def parse_consultation(text: str) -> Transcript:
     ]
     if not lines:
         raise ValueError("Файл TXT пуст")
-    if len(lines) > MAX_REPLIES:
-        raise ValueError(f"Диалог превышает ограничение в {MAX_REPLIES} реплик")
     if re.match(r"^R\d+\s*\|", lines[0][1]):
         return parse_txt(source)
     normalized = []
@@ -83,24 +73,25 @@ def load_checklist(
 def _stage(transport, model: type[BaseModel], instructions, data, context):
     rules = with_schema(instructions, model)
     attempts = []
+    previous = None
     for _ in range(2):
         candidate = dict(data)
         if attempts:
-            candidate["repair"] = {"errors": attempts[-1]["error"]}
+            candidate["repair"] = {
+                "errors": attempts[-1]["error"][:1000],
+                "previous_answer": previous,
+            }
         telemetry = {}
         try:
             message = transport.complete(rules, candidate)
             telemetry = message.telemetry
-            parsed = model.model_validate_json(message.text, context=context)
+            previous = message.text
+            parsed = model.model_validate_json(previous, context=context)
         except ValidationError as exc:
-            error = validation_summary(exc)
-        except ModelSecurityError as exc:
-            attempts.append({"status": "blocked", "error": str(exc)})
-            return None, {
-                "status": "needs_review",
-                "security_blocked": True,
-                "attempts": attempts,
-            }
+            error = "; ".join(
+                f"{item['loc']}: {item['msg']}"
+                for item in exc.errors(include_input=False)
+            )
         except ModelTransportError as exc:
             error = str(exc)
         else:
@@ -134,12 +125,7 @@ def analyze_txt(
         raise ValueError("На входе ожидается файл .txt в кодировке UTF-8")
     if source_coverage not in COVERAGE:
         raise ValueError("Полнота записи должна быть complete, excerpt или unknown")
-    with path.open("rb") as file:
-        original = file.read(MAX_TRANSCRIPT_BYTES + 1)
-    if len(original) > MAX_TRANSCRIPT_BYTES:
-        raise ValueError(
-            f"TXT превышает ограничение в {MAX_TRANSCRIPT_BYTES // 1024} КиБ"
-        )
+    original = path.read_bytes()
     transcript = parse_consultation(original.decode("utf-8-sig"))
     config = load_checklist(config_path, checklist_version)
     transport = CodexTransport() if transport is None else transport
