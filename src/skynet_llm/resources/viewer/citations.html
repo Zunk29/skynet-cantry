@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SkyNet · Проверка цитат</title>
+<style>
+:root{color-scheme:light;--ink:#172622;--muted:#4f635a;--line:#d5e0d8;--paper:#fff;--green:#12664e;--wash:#eff7f1;--page:#f6f8f5}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 "Segoe UI",Arial,sans-serif}button,input,select,textarea{font:inherit}button,select{cursor:pointer}button:disabled{cursor:wait;opacity:.68}button:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:3px solid #208861;outline-offset:3px}header{border-bottom:1px solid var(--line);background:var(--paper)}header>div,main{width:min(1180px,calc(100% - 40px));margin:auto}.brand{height:55px;display:flex;align-items:center;gap:14px;color:var(--muted)}.brand strong{font-size:20px;letter-spacing:-.05em;color:var(--green)}.brand span{border-left:1px solid var(--line);padding-left:14px}main{padding:27px 0 50px}h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,4vw,40px);line-height:1.1;letter-spacing:-.045em}h2{font-size:19px;letter-spacing:-.022em}h3{font-size:15px}.intro{color:var(--muted);margin:8px 0 20px}.card{border:1px solid var(--line);border-radius:14px;background:var(--paper);padding:19px}.input{margin-bottom:16px}.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.control{display:grid;gap:4px;font-size:13px;font-weight:600}.control.example{flex:1;min-width:min(240px,100%)}select,textarea,.button{border:1px solid #b6c8bd;border-radius:8px;background:#fff;color:var(--ink);padding:8px 11px}.button{display:inline-flex;align-items:center;justify-content:center;font-weight:650;min-height:42px}.primary{background:var(--green);color:#fff;border-color:var(--green)}.secondary:hover{background:var(--wash)}.input-text{display:block;margin-top:13px;font-size:13px;font-weight:600}textarea{width:100%;min-height:96px;resize:vertical;display:block;margin-top:4px;font-weight:400}.status{color:var(--muted);margin-top:8px;min-height:22px;font-size:13px}.error{color:#9b2424}.columns{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}.source{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}.card-title{display:flex;align-items:baseline;justify-content:space-between;gap:9px;margin-bottom:9px}.muted{color:var(--muted)}.meta{font-size:13px;color:var(--muted)}.group{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.group>h3{color:var(--green)}.finding{padding:9px 0;border-bottom:1px solid #edf1ee;overflow-wrap:anywhere}.finding:last-child{border-bottom:0;padding-bottom:0}.finding p{margin-top:2px}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.chip{background:var(--wash);border:1px solid #cbded0;border-radius:6px;padding:3px 9px;color:var(--green);font:600 13px/1.55 ui-monospace,Consolas,monospace;min-height:29px}.chip:hover,.chip[aria-pressed="true"]{background:#cfe8d9;border-color:#82ac96}.replies{list-style:none;padding:0;margin:0}.reply{border:1px solid var(--line);border-radius:9px;padding:11px;margin-top:8px;overflow-wrap:anywhere}.reply.selected{border-color:#21815f;background:#eff8f1}.reply p{white-space:pre-wrap}.reply-h{display:flex;gap:8px;margin-bottom:4px;align-items:baseline}.reply-id{font:600 13px ui-monospace,Consolas,monospace;color:var(--green)}mark{background:#d4eaa6;color:inherit;border-radius:2px}details{margin-top:12px}summary{cursor:pointer;color:var(--green);font-weight:650}[hidden]{display:none!important}@media(max-width:740px){.columns{grid-template-columns:1fr}.source{position:static;max-height:none}header>div,main{width:calc(100% - 24px)}.card{padding:14px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><strong>SkyNet</strong><span>Локальный прототип</span></div></header>
+<main>
+  <h1>Проверка цитат</h1>
+  <p class="intro">Выберите пример или загрузите один TXT с целым диалогом. Нажмите на ID рядом с выводом, чтобы открыть исходную реплику.</p>
+  <section class="card input" aria-label="Диалог для проверки">
+    <div class="toolbar">
+      <label class="control example">Готовые примеры<select id="examples"><option value="">Выберите диалог</option></select></label>
+      <label class="control">Полнота записи<select id="coverage"><option value="unknown">Неизвестна</option><option value="complete">Полная запись</option><option value="excerpt">Фрагмент</option></select></label>
+      <button id="pick" class="button secondary" type="button">Открыть TXT</button>
+      <input id="file" type="file" accept=".txt,text/plain" hidden>
+      <button id="run" class="button primary" type="button">Разобрать диалог</button>
+    </div>
+    <label class="input-text" for="text">Текст диалога</label>
+    <textarea id="text" spellcheck="false" placeholder="Клиент: Сколько стоит подключение?&#10;Менеджер: Проверю стоимость по вашему участку."></textarea>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+  <div class="columns" id="result" hidden>
+    <section class="card" aria-labelledby="findings-title">
+      <div class="card-title"><h2 id="findings-title">Выводы агента</h2><span id="route" class="meta"></span></div>
+      <div id="findings"></div>
+    </section>
+    <section class="card source" aria-labelledby="source-title">
+      <div class="card-title"><h2 id="source-title">Исходные реплики</h2><span id="reply-count" class="meta"></span></div>
+      <ol class="replies" id="replies"></ol>
+    </section>
+  </div>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const node = (tag, text, cls) => {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+};
+const role = {manager: 'Менеджер', visitor: 'Посетитель', unknown: 'Неизвестно'};
+const statusLabels = {met:'Выполнено', partial:'Частично', missed:'Пропущено', not_applicable:'Не применимо', unverifiable:'Нельзя проверить', answered:'Отвечено', promised:'Обещано уточнить', unanswered:'Осталось без ответа', unclear:'Неясно', addressed:'Отработано', attempted:'Частично отработано', ignored:'Без ответа по существу', available_reported:'Доступно со слов менеджера', unavailable_reported:'Недоступно со слов менеджера', restriction_reported:'Ограничение со слов менеджера', check_needed:'Нужна техническая проверка', unknown:'Неизвестно'};
+const routeLabels = {submitted:'Заявка озвучена', considering:'Решение отложено', declined:'Отказ', technical_check:'Техническая проверка', unavailable_reported:'Подключение недоступно', consultation_only:'Справочный визит', agreed_not_submitted:'Согласие есть, заявки нет', unclear:'Исход неясен'};
+const componentLabels = {first_payment:'Первый платёж', recurring:'Абонплата', prepayment:'Предоплата', installation:'Монтаж', terminal:'Терминал', router:'Роутер', connection:'Подключение', extra_work:'Допработы', total:'Итого'};
+let examples = [];
+let lookup = new Map();
+let selected = null;
+
+function setStatus(message, isError=false) {
+  get('status').textContent = message;
+  get('status').classList.toggle('error', isError);
+}
+
+function showCitation(id, quote) {
+  const source = lookup.get(id);
+  if (!source) return;
+  if (selected) {
+    const prior = lookup.get(selected);
+    prior.text.textContent = prior.reply.text;
+    prior.row.classList.remove('selected');
+  }
+  selected = id;
+  source.text.replaceChildren();
+  const start = quote ? source.reply.text.indexOf(quote) : -1;
+  if (start >= 0) {
+    source.text.append(source.reply.text.slice(0, start), node('mark', quote), source.reply.text.slice(start + quote.length));
+  } else {
+    source.text.textContent = source.reply.text;
+  }
+  source.row.classList.add('selected');
+  for (const button of get('findings').querySelectorAll('[data-reply]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.reply === id));
+  }
+  source.row.scrollIntoView({block:'nearest'});
+  source.row.focus({preventScroll:true});
+}
+
+function finding(title, text, references, quote) {
+  const box = node('article', null, 'finding');
+  if (title) box.append(node('strong', title));
+  if (text) box.append(node('p', text));
+  const chips = node('div', null, 'chips');
+  for (const id of new Set(references || [])) {
+    if (!lookup.has(id)) continue;
+    const button = node('button', id, 'chip');
+    button.type = 'button';
+    button.dataset.reply = id;
+    button.setAttribute('aria-label', 'Открыть реплику ' + id);
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => showCitation(id, quote));
+    chips.append(button);
+  }
+  if (chips.childElementCount) box.append(chips);
+  return box;
+}
+
+function group(label, rows) {
+  if (!rows.length) return;
+  const section = node('section', null, 'group');
+  section.append(node('h3', label), ...rows);
+  get('findings').append(section);
+}
+
+function render(payload) {
+  const card = payload.result;
+  const route = card.routing?.decision;
+  const review = card.review;
+  get('result').hidden = false;
+  get('replies').replaceChildren();
+  get('findings').replaceChildren();
+  lookup = new Map();
+  selected = null;
+  get('route').textContent = routeLabels[route?.outcome || route?.status] || 'Требуется проверка';
+  get('reply-count').textContent = 'Реплик: ' + card.transcript.replies.length;
+  for (const reply of card.transcript.replies) {
+    const row = node('li', null, 'reply');
+    row.tabIndex = -1;
+    const heading = node('div', null, 'reply-h');
+    heading.append(node('span', reply.id, 'reply-id'), node('strong', role[reply.role] || reply.role));
+    const text = node('p', reply.text);
+    row.append(heading, text);
+    lookup.set(reply.id, {row, text, reply});
+    get('replies').append(row);
+  }
+  if (route?.evidence_ids?.length) group('Исход визита', [finding(get('route').textContent, route.application_reference, route.evidence_ids)]);
+  if (!review) {
+    get('findings').append(node('p', 'Для этого исхода подробный разбор отсутствует.', 'muted'));
+    return;
+  }
+  const reason = review.decision_reason;
+  if (reason.claim) group('Причина решения', [finding(null, reason.claim, reason.visitor_ids, reason.decision_quote)]);
+  group('Договорённости', review.commitments.map(item => finding(item.action,
+    [item.responsible_as_spoken, item.deadline_as_spoken, item.channel_as_spoken].filter(Boolean).join(' · '), item.evidence_ids)));
+  group('Потребности и вопросы', [
+    ...review.needs.map(item => finding(null, item.text, item.evidence_ids)),
+    ...review.questions.map(item => finding(item.topic, statusLabels[item.status] || item.status, [...item.question_ids, ...item.answer_ids])),
+  ]);
+  group('Возражения', review.barriers.map(item => finding(null, item.description,
+    [...item.visitor_ids, ...item.reason_question_ids, ...item.manager_response_ids, ...item.reaction_ids])));
+  group('Предложения и смета', review.offers.map(offer => {
+    const title = [offer.tariff_as_spoken, offer.period_as_spoken, offer.speed_as_spoken].filter(Boolean).join(' · ') || 'Озвученный вариант';
+    const detail = offer.amounts.map(item => `${componentLabels[item.component] || 'Условие'} — ${item.text}`).join(' · ');
+    return finding(title, detail, [...offer.evidence_ids, ...offer.amounts.flatMap(item => item.evidence_ids)]);
+  }));
+  group('Доступность', review.provider_positions.map(item => finding(statusLabels[item.status],
+    [item.reason_as_spoken, item.duration_as_spoken, item.alternative_as_spoken].filter(Boolean).join(' · '), item.evidence_ids)));
+  const titles = new Map(card.checklist_config.criteria.map(item => [item.id, item.title]));
+  group('Чек-лист', payload.checklist_for_display.map(item => finding(`${titles.get(item.id) || item.id} · ${statusLabels[item.status] || item.status}`,
+    item.finding, item.evidence_ids)));
+  if (review.recommendation) group('Рекомендация', [finding(null, review.recommendation.text, review.recommendation.evidence_ids)]);
+}
+
+get('pick').addEventListener('click', () => get('file').click());
+get('text').addEventListener('input', () => {
+  get('examples').value = '';
+  get('result').hidden = true;
+  setStatus('');
+});
+get('file').addEventListener('change', async () => {
+  const [file] = get('file').files;
+  if (!file) return;
+  get('examples').value = '';
+  get('text').value = await file.text();
+  get('result').hidden = true;
+  setStatus(`${file.name} загружен. Нажмите «Разобрать диалог».`);
+  get('file').value = '';
+});
+get('examples').addEventListener('change', () => {
+  const example = examples.find(item => item.id === get('examples').value);
+  if (!example) return;
+  get('coverage').value = example.payload.source_coverage;
+  get('text').value = example.payload.result.transcript.replies.map(reply => `${reply.id} | ${role[reply.role].toUpperCase()} | ${reply.text}`).join('\n');
+  render(example.payload);
+  setStatus('Открыт сохранённый результат. Для нового прогона нажмите «Разобрать диалог».');
+});
+get('run').addEventListener('click', async () => {
+  const text = get('text').value;
+  if (!text.trim()) {
+    setStatus('Вставьте реплики или выберите TXT.', true);
+    get('text').focus();
+    return;
+  }
+  const disabled = ['run','pick','coverage','examples','text'];
+  disabled.forEach(id => { get(id).disabled = true; });
+  get('result').hidden = true;
+  setStatus('Агент разбирает диалог…');
+  try {
+    const response = await fetch('/api/analyze', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text, source_coverage:get('coverage').value})});
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Ошибка анализа');
+    render(payload);
+    const failed = Object.values(payload.audit || {}).some(item => item.status === 'needs_review' && item.errors);
+    setStatus(failed ? 'Анализ завершился с ошибкой. Результат требует проверки.' : 'Разбор получен.', failed);
+  } catch (error) {
+    setStatus(error.message, true);
+  } finally {
+    disabled.forEach(id => { get(id).disabled = false; });
+  }
+});
+
+fetch('/api/examples').then(response => response.json()).then(data => {
+  examples = data.examples;
+  for (const item of examples) {
+    const option = node('option', item.title);
+    option.value = item.id;
+    get('examples').append(option);
+  }
+  if (examples.length && !get('text').value.trim()) {
+    get('examples').value = examples[0].id;
+    get('examples').dispatchEvent(new Event('change'));
+  }
+}).catch(() => setStatus('Не удалось загрузить готовые примеры. Можно обработать свой TXT.', true));
+</script>
+</body>
+</html>
