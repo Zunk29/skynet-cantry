@@ -8,10 +8,11 @@ from .contracts import Contract, Evidence, ReplyId, Text, VisitResultEnvelope
 from .prompts import load_prompt, with_schema
 from .transport import ModelTransportError
 
-TECHNICAL_DIMENSION = {
-    "technical_check": "availability",
-    "unavailable_reported": "availability",
-    "agreed_not_submitted": "application",
+DISPUTE_RULES = {
+    "technical_check": ("availability", "manager"),
+    "unavailable_reported": ("availability", "manager"),
+    "agreed_not_submitted": ("application", "manager"),
+    "considering": ("visitor_intent", "visitor"),
 }
 
 
@@ -50,9 +51,10 @@ def verify_dispute(card, audit, transport):
     if dispute is None:
         return card
     decision = card["routing"]["decision"]
-    dimension = TECHNICAL_DIMENSION.get(decision.get("outcome"))
-    if dimension is None:
+    rule = DISPUTE_RULES.get(decision.get("outcome"))
+    if rule is None:
         return card
+    dimension, role = rule
     replies = card["transcript"]["replies"]
     source = {item["id"]: item for item in replies}
     try:
@@ -63,18 +65,20 @@ def verify_dispute(card, audit, transport):
             {"decision": decision, "dispute": dispute, "replies": replies},
         )
         refs = set(verdict.evidence_ids)
+        route_refs = refs.intersection(decision["evidence_ids"])
         if (
             not refs <= source.keys()
-            or not refs.intersection(decision["evidence_ids"])
+            or not route_refs
             or not refs.intersection(dispute["evidence_ids"])
         ):
             raise ValueError(
                 "Dispute verdict must cite the route and disputed evidence from this visit"
             )
+        role_refs = route_refs if role == "visitor" else refs
         clear = (
             verdict.relation == "compatible"
             and verdict.dimension == dimension
-            and any(source[ref]["role"] == "manager" for ref in refs)
+            and any(source[ref]["role"] == role for ref in role_refs)
         )
         audit["routing_dispute"] = {
             "status": "keep_route_clear_conflict"

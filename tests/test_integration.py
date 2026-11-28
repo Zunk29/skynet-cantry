@@ -194,6 +194,71 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(result["result"]["status"], "needs_review")
         self.assertEqual(result["result"]["routing"], decision)
 
+    def test_considering_dispute_gets_one_evidence_based_recheck(self):
+        text = (
+            "Менеджер: Отправить вам расчёт?\n"
+            "Клиент: Да, отправьте. О подключении пока подумаю.\n"
+            "Менеджер: Хорошо, пришлю завтра.\n"
+        )
+        decision = routing("not_submitted", ["R001", "R002"], outcome="considering")
+        review = consultation_review()
+        conflict = {
+            "text": "Обещание прислать расчёт трактуется как согласие",
+            "evidence_ids": ["R003"],
+        }
+        verdict = {
+            "relation": "compatible",
+            "dimension": "visitor_intent",
+            "evidence_ids": ["R002", "R003"],
+            "explanation": "Отправка расчёта совместима с паузой",
+        }
+        for label, reply, expected in (
+            ("compatible", verdict, "reviewed"),
+            ("contradiction", {**verdict, "relation": "contradicts"}, "needs_review"),
+            ("uncertain", {**verdict, "relation": "unclear"}, "needs_review"),
+            (
+                "wrong dimension",
+                {**verdict, "dimension": "availability"},
+                "needs_review",
+            ),
+            (
+                "no visitor evidence",
+                {**verdict, "evidence_ids": ["R001", "R003"]},
+                "needs_review",
+            ),
+            (
+                "unknown reply",
+                {**verdict, "evidence_ids": ["R002", "R999"]},
+                "needs_review",
+            ),
+            (
+                "transport failure",
+                ModelTransportError("provider unavailable"),
+                "needs_review",
+            ),
+        ):
+            with self.subTest(label=label):
+                model = ScriptedTransport(
+                    decision, {**review, "routing_conflict": conflict}, reply
+                )
+                result = self.analyze(model, text)
+                self.assertEqual(len(model.calls), 3)
+                self.assertEqual(len(model.calls[2][1]["replies"]), 3)
+                self.assertEqual(result["result"]["routing"], decision)
+                self.assertEqual(result["result"]["status"], expected)
+                self.assertEqual(
+                    result["audit"]["routing_dispute"]["previous_conflict"], conflict
+                )
+                self.assertEqual(
+                    result["result"]["review"]["routing_conflict"],
+                    None if expected == "reviewed" else conflict,
+                )
+
+        model = ScriptedTransport(decision, review)
+        result = self.analyze(model, text)
+        self.assertEqual(len(model.calls), 2)
+        self.assertNotIn("routing_dispute", result["audit"])
+
     def test_verified_offer_uses_manager_citation_and_drops_mention(self):
         review = consultation_review()
         review["offers"] = [
