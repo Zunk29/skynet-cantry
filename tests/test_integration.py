@@ -144,6 +144,55 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Visit facts"):
             TxtAnalysis.from_payload(result)
 
+    def test_provider_state_uses_only_positions_for_the_visit_address(self):
+        text = (
+            "Клиент: Подключение нужно по адресу Лесная, 42. Пока сравниваю условия.\n"
+            "Менеджер: По дому 42 можно подключиться.\n"
+            "Менеджер: Проверю условия зимней паузы и пришлю расчёт.\n"
+            "Менеджер: Поправка, теперь в доме 42 свободного порта нет.\n"
+            "Менеджер: По соседнему дому 40 подключение доступно.\n"
+        )
+        decision = routing("not_submitted", ["R001"], outcome="considering")
+        positions = [
+            {
+                "scope": scope,
+                "status": status,
+                "reason_as_spoken": None,
+                "duration_as_spoken": None,
+                "alternative_as_spoken": None,
+                "evidence_ids": [ref],
+            }
+            for scope, status, ref in (
+                ("visit_address", "available_reported", "R002"),
+                ("commercial_terms", "check_needed", "R003"),
+                ("visit_address", "unavailable_reported", "R004"),
+                ("other_address", "available_reported", "R005"),
+            )
+        ]
+        for reported, state, ref, end in (
+            (positions[:2], "available_reported", "R002", 3),
+            (positions, "unavailable_reported", "R004", 5),
+        ):
+            with self.subTest(state=state):
+                review = {**consultation_review(), "provider_positions": reported}
+                result = self.analyze(
+                    ScriptedTransport(decision, review),
+                    "\n".join(text.splitlines()[:end]),
+                )
+                self.assertEqual(result["visit_facts"]["provider_state"], state)
+                self.assertEqual(result["visit_facts"]["provider_evidence_ids"], [ref])
+                self.assertTrue(
+                    all(
+                        "scope" not in item
+                        for item in result["result"]["review"]["provider_positions"]
+                    )
+                )
+                self.assertEqual(
+                    result["audit"]["provider_positions_excluded"],
+                    [item for item in reported if item["scope"] != "visit_address"],
+                )
+                TxtAnalysis.from_payload(result)
+
     def test_route_disagreement_with_review_is_kept_in_audit(self):
         decision = routing("not_submitted", ["R002"], outcome="considering")
         decision["off_topic_segments"] = [

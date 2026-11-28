@@ -10,7 +10,7 @@ from pydantic import BaseModel, ValidationError
 from .contracts import (
     ChecklistConfig,
     ChecklistRegistry,
-    NoApplicationReview,
+    ExtractedReview,
     NotSubmitted,
     RoutingDecision,
     Submitted,
@@ -144,6 +144,7 @@ def analyze_txt(
     )
     audit = {"route": route_audit}
     review = None
+    review_payload = None
     decision = route.decision if route else None
     if isinstance(decision, NotSubmitted):
         instructions = (
@@ -152,7 +153,7 @@ def analyze_txt(
         )
         review, audit["review"] = _stage(
             transport,
-            NoApplicationReview,
+            ExtractedReview,
             instructions,
             {
                 **data,
@@ -161,6 +162,20 @@ def analyze_txt(
             },
             {**context, "routing": route},
         )
+    if review is not None:
+        review_payload = review.model_dump(mode="json", exclude={"provider_positions"})
+        review_payload["provider_positions"] = [
+            position.model_dump(mode="json", exclude={"scope"})
+            for position in review.provider_positions
+            if position.scope == "visit_address"
+        ]
+        excluded_positions = [
+            position.model_dump(mode="json")
+            for position in review.provider_positions
+            if position.scope != "visit_address"
+        ]
+        if excluded_positions:
+            audit["provider_positions_excluded"] = excluded_positions
     status = "needs_review"
     if isinstance(decision, Submitted):
         status = "awaiting_crm_verification"
@@ -177,7 +192,7 @@ def analyze_txt(
             "checklist_config": config.model_dump(mode="json"),
             "transcript": data["transcript"],
             "routing": route.model_dump(mode="json") if route else None,
-            "review": review.model_dump(mode="json") if review else None,
+            "review": review_payload,
             "status": status,
             "coverage_verification": "not_verified",
             "tariff_verification": "not_verified",

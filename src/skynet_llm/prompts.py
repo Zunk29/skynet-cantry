@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 RESOURCES = Path(__file__).with_name("resources")
-PROMPT_VERSION = "skynet-txt-prompts-3.3"
+PROMPT_VERSION = "skynet-txt-prompts-3.4"
 
 
 def load_prompt(*names: str) -> str:

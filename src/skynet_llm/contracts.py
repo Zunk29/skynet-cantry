@@ -328,6 +328,10 @@ class ProviderPosition(Contract):
     evidence_ids: Evidence
 
 
+class ScopedProviderPosition(ProviderPosition):
+    scope: Literal["visit_address", "other_address", "commercial_terms", "other"]
+
+
 class Commitment(Contract):
     action: Text
     responsible_as_spoken: Text | None
@@ -481,6 +485,12 @@ class NoApplicationReview(Contract):
         if self.recommendation is not None:
             validate_refs(self.recommendation.evidence_ids, index)
         return self
+
+
+class ExtractedReview(NoApplicationReview):
+    """Model response before projecting availability into the public v4 review."""
+
+    provider_positions: list[ScopedProviderPosition]
 
 
 def collect_evidence_ids(node: dict | list) -> set[str]:
