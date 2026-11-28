@@ -5,7 +5,10 @@ import sys
 from argparse import ArgumentParser
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from .agent import COVERAGE, DEFAULT_CONFIG, analyze_txt
+from .guardrails import validation_summary
 from .presentation import TxtAnalysis
 
 
@@ -42,6 +45,9 @@ def main(argv=None):
             args.output.write_text(encoded, encoding="utf-8")
         else:
             sys.stdout.write(encoded)
+    except ValidationError as exc:
+        print(f"Данные не прошли проверку: {validation_summary(exc)}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, KeyError) as exc:
         print(f"Не удалось обработать TXT: {exc}", file=sys.stderr)
         return 2

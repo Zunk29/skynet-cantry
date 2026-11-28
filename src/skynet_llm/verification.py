@@ -2,11 +2,12 @@
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from .contracts import Contract, Evidence, ReplyId, Text, VisitResultEnvelope
+from .guardrails import validation_summary
 from .prompts import load_prompt, with_schema
-from .transport import ModelTransportError
+from .transport import ModelSecurityError, ModelTransportError
 
 DISPUTE_RULES = {
     "technical_check": ("availability", "manager"),
@@ -95,9 +96,14 @@ def verify_dispute(card, audit, transport):
     except (ValueError, ModelTransportError) as exc:
         audit["routing_dispute"] = {
             "status": "needs_review",
-            "error": str(exc),
+            "error": validation_summary(exc)
+            if isinstance(exc, ValidationError)
+            else str(exc),
             "previous_conflict": dispute,
         }
+        if isinstance(exc, ModelSecurityError):
+            audit["routing_dispute"]["security_blocked"] = True
+            return _updated(card, None, status="needs_review")
     return card
 
 
@@ -155,12 +161,21 @@ def verify_offer_origin(card, audit, transport):
             "excluded": [candidates[idx] for idx in sorted(excluded)],
             **telemetry,
         }
+    except ModelSecurityError as exc:
+        audit["offer_origin"] = {
+            "status": "needs_review",
+            "security_blocked": True,
+            "error": str(exc),
+        }
+        return _updated(card, None, status="needs_review")
     except (ValueError, ModelTransportError) as exc:
         excluded = set(candidates)
         confirmed_refs.clear()
         audit["offer_origin"] = {
             "status": "unverified",
-            "error": str(exc),
+            "error": validation_summary(exc)
+            if isinstance(exc, ValidationError)
+            else str(exc),
             "excluded": list(candidates.values()),
         }
     offers = []
