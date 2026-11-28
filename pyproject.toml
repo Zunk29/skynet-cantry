@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skynet-cantry-llm"
+version = "0.1.0"
+description = "Evidence-linked TXT consultation analysis for SkyNet mobile offices"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.12,<3"]
+
+[project.scripts]
+skynet-analyze = "skynet_llm.cli:main"
+skynet-citations = "skynet_llm.viewer:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+skynet_llm = ["resources/prompts/*.txt", "resources/checklists/*.json", "resources/viewer/*"]
+
+[tool.ruff.lint]
+extend-select = ["I"]

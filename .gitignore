@@ -27,6 +27,7 @@ build/
 coverage/
 
 # Local logs and temporary files
+.local/
 *.log
 *.tmp
 *.swp
