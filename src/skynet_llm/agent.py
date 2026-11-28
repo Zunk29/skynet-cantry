@@ -21,7 +21,12 @@ from .contracts import (
 )
 from .presentation import TxtAnalysis, project_checklist, visit_facts
 from .prompts import PROMPT_VERSION, RESOURCES, load_prompt, with_schema
-from .transport import CodexTransport, ModelTransport, ModelTransportError
+from .transport import (
+    ModelTransport,
+    ModelTransportError,
+    NonRetryableModelTransportError,
+    configured_transport,
+)
 from .verification import verify_dispute, verify_offer_origin
 
 DEFAULT_CONFIG = RESOURCES / "checklists" / "registry.json"
@@ -82,6 +87,7 @@ def _stage(transport, model: type[BaseModel], instructions, data, context):
                 "previous_answer": previous,
             }
         telemetry = {}
+        stop = False
         try:
             message = transport.complete(rules, candidate)
             telemetry = message.telemetry
@@ -94,6 +100,7 @@ def _stage(transport, model: type[BaseModel], instructions, data, context):
             )
         except ModelTransportError as exc:
             error = str(exc)
+            stop = isinstance(exc, NonRetryableModelTransportError)
         else:
             return parsed, {
                 "status": "ok",
@@ -102,6 +109,8 @@ def _stage(transport, model: type[BaseModel], instructions, data, context):
                 "earlier_errors": [item["error"] for item in attempts],
             }
         attempts.append({"status": "failed", **telemetry, "error": error[:1500]})
+        if stop:
+            break
     return None, {
         "status": "needs_review",
         "attempts": attempts,
@@ -128,7 +137,7 @@ def analyze_txt(
     original = path.read_bytes()
     transcript = parse_consultation(original.decode("utf-8-sig"))
     config = load_checklist(config_path, checklist_version)
-    transport = CodexTransport() if transport is None else transport
+    transport = configured_transport() if transport is None else transport
     data = {
         "transcript": transcript.model_dump(mode="json"),
         "source_coverage": source_coverage,

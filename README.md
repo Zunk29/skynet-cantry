@@ -5,18 +5,15 @@ LLM-модуль разбирает расшифровку одной консу
 
 ## Локальный запуск
 
-Нужны Python 3.11+ и для живого анализа авторизованный Codex CLI в PATH. По умолчанию модель — GPT‑6 Luna.
+Для установки и просмотра учебных карточек нужен Python 3.11+.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e .
-codex login status
-New-Item -ItemType Directory -Force .local | Out-Null
-.\.venv\Scripts\skynet-analyze.exe examples/dialogs/skynet-txt-example.txt --source-coverage excerpt --output .local/result.json
 .\.venv\Scripts\skynet-citations.exe --port 8765
 ```
 
-Просмотрщик доступен на [127.0.0.1:8765](http://127.0.0.1:8765/). Восемь сохранённых учебных разборов открываются и без подключения к модели. Кнопка «Разобрать диалог» вызывает тот же анализатор, что и CLI. Для автоматического использования импортируйте `from skynet_llm import analyze_txt`. Команда `skynet-analyze --schema --output schema.json` выгружает JSON Schema.
+Просмотрщик доступен на [127.0.0.1:8765](http://127.0.0.1:8765/). Восемь сохранённых учебных разборов открываются без подключения к модели. Для живого разбора заполните `LLM_BASE_URL`, `LLM_MODEL` и `LLM_API_KEY` в локальном `.env`. CLI и кнопка «Разобрать диалог» используют эти настройки при запуске из корня проекта. Команда `skynet-analyze --schema --output schema.json` выгружает JSON Schema. [Настройка модели и проверка на учебных визитах](ARCHITECTURE.md#живой-разбор-с-ключом-команды)
 
 В TXT используется UTF‑8, один визит на файл и одна реплика на строку. Поддерживаются строки `Клиент: ...`, `Менеджер: ...` и нормализованные строки `R001 | МЕНЕДЖЕР | @1500-3250 | ...` с необязательными таймкодами в миллисекундах. `--source-coverage` принимает `complete`, `excerpt`, `unknown` (по умолчанию). Код возврата 2 означает ошибку входа или конфигурации. Обработанный визит, который требует внимания, возвращается в JSON со статусом `needs_review`.
 
@@ -31,6 +28,7 @@ python -m ruff format --check src tests
 Ruff устанавливается отдельно, если его ещё нет в окружении. Тесты используют подставной транспорт и учебные данные.
 
 - [Карта решения и контрактов](docs/architecture/llm-integration.md)
+- [Передача команде и проверка PostgreSQL](ARCHITECTURE.md)
 - [Чек-лист консультации](docs/consultation-checklist.md) и [машиночитаемые версии](src/skynet_llm/resources/checklists/registry.json)
 - [Решения, исследования и ограничения оценок](docs/research/README.md)
 - [Правила работы с репозиторием](AGENTS.md)

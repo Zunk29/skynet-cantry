@@ -92,9 +92,7 @@ class Handler(BaseHTTPRequestHandler):
             self.log_error("Local analyzer failed: %s", type(error).__name__)
             self.send_json(
                 502,
-                {
-                    "error": "Сервис не смог обработать TXT. Проверьте доступ к Codex CLI."
-                },
+                {"error": "Сервис не смог обработать TXT. Проверьте настройки модели."},
             )
             return
         self.send_json(200, result)

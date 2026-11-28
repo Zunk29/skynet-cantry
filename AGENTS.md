@@ -8,7 +8,7 @@
 
 - `src/skynet_llm/agent.py` запускает маршрутизацию и условный подробный разбор. Публичный Python-вход — `analyze_txt`.
 - `contracts.py` определяет Pydantic-модели визита v4 и валидаторы с контекстом. `presentation.py` определяет внешний TXT-ответ v1 и вычисляет пользовательские поля.
-- `transport.py` содержит интерфейс транспорта и адаптер Codex CLI. `verification.py` проверяет ограниченный набор спорных исходов и предложений.
+- `transport.py` содержит интерфейс транспорта и локальный адаптер командной строки. `verification.py` проверяет ограниченный набор спорных исходов и предложений.
 - `resources/prompts/` содержит активные промпты. `resources/checklists/registry.json` хранит версии критериев, активная — `consultation-4`. `resources/viewer/` содержит локальный экран и сохранённые учебные результаты.
 - `cli.py` и `viewer.py` — точки запуска. `shift.py` агрегирует карточки v4 по визитам. Учебные входы лежат в `examples/dialogs/`, регрессии и эталоны — в `tests/`.
 
@@ -25,4 +25,4 @@
 
 Установка `python -m pip install -e .`. Проверки `python -m unittest discover -s tests -v`, `python -m ruff check src tests`, `python -m ruff format --check src tests`. Для изменений промпта отдельно запускай живые целевые кейсы и отмечай версию модели, промпта, рубрики и покрытие входа. Экспорт схемы — `skynet-analyze --schema`.
 
-[Архитектура и запуск](docs/architecture/llm-integration.md) · [Исследования и исторические прогоны](docs/research/README.md) · [OpenAI о правилах репозитория](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex) · [Anthropic о файлах инструкций](https://code.claude.com/docs/en/memory)
+[Архитектура и запуск](docs/architecture/llm-integration.md) · [Исследования и исторические прогоны](docs/research/README.md)
