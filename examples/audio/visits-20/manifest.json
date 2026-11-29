@@ -1,0 +1,2080 @@
+{
+  "synthetic": true,
+  "format": {
+    "codec": "PCM signed 16-bit little endian",
+    "sampleRate": 16000,
+    "channels": 1
+  },
+  "voices": {
+    "manager": "ru-RU-SvetlanaNeural",
+    "visitor": "Milena (Russian (Russia))"
+  },
+  "counts": {
+    "application_created": 8,
+    "contract_termination": 4,
+    "other": 4,
+    "application_declined": 4
+  },
+  "files": [
+    {
+      "id": "01",
+      "title": "Удалённая работа круглый год",
+      "wav": "01_application_created.wav",
+      "transcript": "01_application_created.txt",
+      "expectedOutcome": "application_created",
+      "expectedCategory": "green",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:00:00+00:00",
+      "durationSeconds": 86.183,
+      "sha256": "9df4a9881273118744000b25a3078a61d5296e13a5eedd08f21b2fa89e6e3fce",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Мобильный офис СкайНет. Чем могу помочь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 7912
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Здравствуйте. Переехали в СНТ Озёрки, участок двенадцать. Работаю из дома, нужен стабильный интернет.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 8362,
+          "end_ms": 15722
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Какие устройства подключаете и живёте ли здесь зимой?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 16172,
+          "end_ms": 20396
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Живём постоянно. Два ноутбука для видеозвонков и телевизор.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 20846,
+          "end_ms": 24893
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "По вашему участку в учебном справочнике доступна оптика. Предлагаю триста мегабит за тысячу рублей в месяц. Подключение стоит пять тысяч, терминал входит в эту сумму.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 25343,
+          "end_ms": 38423
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Роутер у меня свой. Он подойдёт? И больше разовых платежей не будет?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 38873,
+          "end_ms": 43526
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Совместимость роутера проверит инженер. Нестандартные работы согласуем отдельно до начала монтажа. Базовая сумма подключения — пять тысяч рублей.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 43976,
+          "end_ms": 55928
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Хорошо, оформляйте заявку. Удобно во вторник после обеда.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 56378,
+          "end_ms": 60717
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Заявка зарегистрирована, учебный номер восемьсот один. Выезд во вторник после обеда пока предварительный, инженер подтвердит время звонком.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 61167,
+          "end_ms": 71463
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Подтверждаю. Буду ждать звонка. Спасибо, до свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 71913,
+          "end_ms": 76291
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "Спасибо за обращение. До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 76741,
+          "end_ms": 81733
+        }
+      ]
+    },
+    {
+      "id": "02",
+      "title": "Сезонная дача и зимняя пауза",
+      "wav": "02_application_created.wav",
+      "transcript": "02_application_created.txt",
+      "expectedOutcome": "application_created",
+      "expectedCategory": "green",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:03:00+00:00",
+      "durationSeconds": 83.029,
+      "sha256": "4d0f45f4d3421dc4a97267fdaeb1e771c9150e5783c5607df35f3c7c709717c1",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Вы в мобильном офисе СкайНет.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5992
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Здравствуйте. Участок двадцать семь в Соснах. Мы приезжаем только с мая по сентябрь. Зимой платить за пустой дом не хочется.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6442,
+          "end_ms": 14685
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Понимаю. Что важнее летом: работа, фильмы или просто мессенджеры?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 15135,
+          "end_ms": 21711
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Фильмы и видеозвонки с детьми. Годовой платёж сразу мне неудобен.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 22161,
+          "end_ms": 26500
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Можно рассмотреть помесячную оплату: восемьсот рублей в месяц и четыре тысячи за подключение. Условия зимней приостановки надо подтвердить по вашему договору отдельно.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 26950,
+          "end_ms": 38446
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "То есть бесплатную паузу вы пока не обещаете?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 38896,
+          "end_ms": 41911
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Да, бесплатную паузу не обещаю. До согласования договора отправлю условия и расчёт в мессенджер. Канал такой подходит?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 42361,
+          "end_ms": 52897
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Да, пишите в мессенджер. Но заявку на подключение уже оформите, пожалуйста.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 53347,
+          "end_ms": 58984
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Оформила и зарегистрировала заявку, учебный номер восемьсот два. Завтра до вечера пришлю расчёт; монтаж согласуем после вашего подтверждения условий.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 59434,
+          "end_ms": 70354
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Договорились, заявку оставляем. Жду условия завтра. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 70804,
+          "end_ms": 75849
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 76299,
+          "end_ms": 78579
+        }
+      ]
+    },
+    {
+      "id": "03",
+      "title": "Большой дом и покрытие Wi-Fi",
+      "wav": "03_application_created.wav",
+      "transcript": "03_application_created.txt",
+      "expectedOutcome": "application_created",
+      "expectedCategory": "green",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:06:00+00:00",
+      "durationSeconds": 76.51,
+      "sha256": "c2db24e4c80ebef87e8e69433808bb3cd94f5ee6e6a7e6d3a17acdc27e6a18a3",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Подскажите, с каким вопросом пришли?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 6208
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Хотим подключиться к СкайНет. В Рощино дом девять, два этажа. На втором этаже мобильная связь почти не ловит.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6658,
+          "end_ms": 13748
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Сколько человек пользуется интернетом и есть ли проводка между этажами?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 14198,
+          "end_ms": 19286
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Четверо. Дети играют, мы смотрим кино. Сетевой кабель между этажами уже проложен.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 19736,
+          "end_ms": 25398
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Для этого можно поставить две точки доступа. По учебному предложению интернет стоит тысячу двести в месяц, подключение — пять тысяч, две точки доступа оплачиваются отдельно.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 25848,
+          "end_ms": 38304
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "А вы гарантируете покрытие каждого угла дома?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 38754,
+          "end_ms": 41480
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Без осмотра не гарантирую. Инженер проверит размещение точек и назовёт стоимость оборудования до установки.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 41930,
+          "end_ms": 50210
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Это понятно. Зарегистрируйте заявку на осмотр и подключение.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 50660,
+          "end_ms": 54701
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Заявка на подключение зарегистрирована, учебный номер восемьсот три. Инженер позвонит завтра утром и согласует осмотр.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 55151,
+          "end_ms": 64319
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо. Завтра утром буду на связи. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 64769,
+          "end_ms": 68585
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "Всего доброго, до свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 69035,
+          "end_ms": 72059
+        }
+      ]
+    },
+    {
+      "id": "04",
+      "title": "Интернет для камер наблюдения",
+      "wav": "04_application_created.wav",
+      "transcript": "04_application_created.txt",
+      "expectedOutcome": "application_created",
+      "expectedCategory": "green",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:09:00+00:00",
+      "durationSeconds": 74.102,
+      "sha256": "514db1e396360db949d5c80366fc6c5110f7e0c26978411430e61082df2817be",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! СкайНет, слушаю вас.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5752
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Здравствуйте. Я в Лесной долине, дом тридцать один. Нужен интернет для четырёх камер и удалённого просмотра.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6202,
+          "end_ms": 13574
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Камеры пишут в облако или на домашний регистратор?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 14024,
+          "end_ms": 17912
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "На регистратор. Доступ извне нужен только мне.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 18362,
+          "end_ms": 21575
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Обсудим с инженером исходящую скорость и удалённый доступ. Учебный тариф — девятьсот рублей в месяц, базовый монтаж — четыре тысячи пятьсот.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 22025,
+          "end_ms": 32321
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Статический адрес обязателен?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 32771,
+          "end_ms": 34845
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Не всегда. По вашей схеме это пока не проверено, поэтому обещать работу удалённого просмотра заранее не буду.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 35295,
+          "end_ms": 43503
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Ладно, оформляйте заявку. Сначала инженер проверит схему, затем решим с настройками.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 43953,
+          "end_ms": 50255
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Заявка зарегистрирована, учебный номер восемьсот четыре. Передала инженеру вопрос о регистраторе. Завтра до четырёх позвоню вам с ответом.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 50705,
+          "end_ms": 61889
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Телефонный звонок подходит. Заявку подтверждаю. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 62339,
+          "end_ms": 66921
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 67371,
+          "end_ms": 69651
+        }
+      ]
+    },
+    {
+      "id": "05",
+      "title": "Простой тариф для пенсионера",
+      "wav": "05_application_created.wav",
+      "transcript": "05_application_created.txt",
+      "expectedOutcome": "application_created",
+      "expectedCategory": "green",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:12:00+00:00",
+      "durationSeconds": 81.248,
+      "sha256": "34fccfc7bc2ad5daf77578edeea2cd77b10b1e33f7fa45faf849ea90f1a64fad",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Доброе утро! Чем могу помочь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5224
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Мне дети посоветовали домашний интернет. Адрес — Берёзки, участок восемь. Сам я только новости читаю и по видеосвязи разговариваю.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 5674,
+          "end_ms": 14749
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Большая скорость вам, вероятно, не нужна. Есть учебный вариант сто мегабит за шестьсот рублей в месяц.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 15199,
+          "end_ms": 23335
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "А сколько надо отдать вначале? Не люблю, когда потом находят ещё платежи.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 23785,
+          "end_ms": 29006
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Стандартное подключение — три тысячи рублей, терминал включён. Роутер — ещё две тысячи, если нужен наш. Дополнительные работы возможны только после согласования.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 29456,
+          "end_ms": 42512
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Роутера у меня нет. Значит, вначале пять тысяч, потом по шестьсот каждый месяц?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 42962,
+          "end_ms": 48776
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Да, в описанном стандартном варианте именно так. Способ оплаты покажем при подключении.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 49226,
+          "end_ms": 56666
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Понятно. Оформляйте, пожалуйста, заявку.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 57116,
+          "end_ms": 60658
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Зарегистрировала заявку, учебный номер восемьсот пять. В пятницу до обеда инженер свяжется с вами для согласования даты.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 61108,
+          "end_ms": 70300
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо, теперь всё ясно. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 70750,
+          "end_ms": 74067
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 74517,
+          "end_ms": 76797
+        }
+      ]
+    },
+    {
+      "id": "06",
+      "title": "Монтаж в строящемся доме",
+      "wav": "06_application_created.wav",
+      "transcript": "06_application_created.txt",
+      "expectedOutcome": "application_created",
+      "expectedCategory": "green",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:15:00+00:00",
+      "durationSeconds": 76.079,
+      "sha256": "706a777e131fe89890aa1a7cbde6b5634f51b4bfb458d2f6342aeb5fa59a89bb",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Добро пожаловать в мобильный офис.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 6040
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "В Новых лугах строим дом, участок сорок два. Электричество уже есть, отделки пока нет. Хотелось бы заранее завести оптику.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6490,
+          "end_ms": 15124
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Интернет нужен прямо сейчас или только после переезда?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 15574,
+          "end_ms": 19750
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Сейчас нужен строителям и для одной камеры. Жить начнём через два месяца.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 20200,
+          "end_ms": 25085
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Можно согласовать ввод до отделки. Базовое подключение стоит четыре тысячи рублей, тариф — восемьсот пятьдесят в месяц с момента активации.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 25535,
+          "end_ms": 36239
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Можно провести кабель по моей трубе, а не сверлить фасад?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 36689,
+          "end_ms": 40331
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Это должен проверить монтажник. Я отмечу существующую трубу в заявке, окончательное решение принимается после осмотра.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 40781,
+          "end_ms": 49997
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Хорошо. Оформляйте заявку именно с этим примечанием.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 50447,
+          "end_ms": 54135
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Заявка зарегистрирована, учебный номер восемьсот шесть. Примечание о трубе добавлено. Завтра инженер согласует осмотр по телефону.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 54585,
+          "end_ms": 65889
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Отлично. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 66339,
+          "end_ms": 68275
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "Спасибо, до свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 68725,
+          "end_ms": 71629
+        }
+      ]
+    },
+    {
+      "id": "07",
+      "title": "Переход от другого провайдера",
+      "wav": "07_application_created.wav",
+      "transcript": "07_application_created.txt",
+      "expectedOutcome": "application_created",
+      "expectedCategory": "green",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:18:00+00:00",
+      "durationSeconds": 74.686,
+      "sha256": "0506c822b2e108c75be0cb172fcc7f91a9f7038f00fa140420258b8390abae55",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый вечер! С каким вопросом обращаетесь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5896
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Я из Тихой рощи, дом семнадцать. У другого провайдера вечером сильно падает скорость, хочу перейти к вам.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6346,
+          "end_ms": 13494
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Какие задачи страдают больше всего?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 13944,
+          "end_ms": 17232
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Рабочие встречи и телевизор. Дома два человека, живём круглый год.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 17682,
+          "end_ms": 22382
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Учебный вариант двести мегабит стоит девятьсот рублей в месяц. Подключение — четыре тысячи. Фактическую скорость по вашему дому проверим после монтажа, чужую сеть я оценить не могу.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 22832,
+          "end_ms": 36656
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Старый договор вы сами закроете?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 37106,
+          "end_ms": 39250
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Нет, старый договор закрываете у прежнего провайдера самостоятельно. Мы оформляем отдельное новое подключение СкайНет.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 39700,
+          "end_ms": 48748
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Тогда зарегистрируйте вашу заявку, а со старым договором я разберусь после подключения.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 49198,
+          "end_ms": 54744
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Новая заявка СкайНет зарегистрирована, учебный номер восемьсот семь. Монтажный отдел позвонит завтра для выбора даты.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 55194,
+          "end_ms": 64098
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Согласен. Спасибо, до свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 64548,
+          "end_ms": 67505
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 67955,
+          "end_ms": 70235
+        }
+      ]
+    },
+    {
+      "id": "08",
+      "title": "Из сомнения в зарегистрированную заявку",
+      "wav": "08_application_created.wav",
+      "transcript": "08_application_created.txt",
+      "expectedOutcome": "application_created",
+      "expectedCategory": "green",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:21:00+00:00",
+      "durationSeconds": 79.03,
+      "sha256": "51450e246ead1808519847c94372e310335338865f7f585f888e63e25cee6dfa",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Могу рассказать о подключении.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5968
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Здравствуйте. В Сосновом бору участок шесть. Пока только сравниваю цены, заявку оформлять не собирался.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6418,
+          "end_ms": 13489
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Что для вас важнее всего при сравнении?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 13939,
+          "end_ms": 17323
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Не хочу платить сразу за год. Интернет нужен для работы летом.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 17773,
+          "end_ms": 21810
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Есть помесячная оплата по семьсот пятьдесят рублей. Разовое стандартное подключение — три тысячи пятьсот, терминал входит. Годовой платёж не обязателен.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 22260,
+          "end_ms": 34764
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Тогда это меняет дело. Роутер можно оставить свой?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 35214,
+          "end_ms": 38544
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Если совместимость подтвердится, да. Это проверит инженер. Стоимость нового роутера без вашего согласия не добавляем.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 38994,
+          "end_ms": 49338
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Хорошо, я передумал. Сейчас хочу оформить заявку, а не просто получить справку.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 49788,
+          "end_ms": 55671
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Оформила заявку и получила подтверждение регистрации, учебный номер восемьсот восемь. Завтра до обеда вам позвонят согласовать установку.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 56121,
+          "end_ms": 66273
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Да, заявку подтверждаю. Первоначальное сомнение сняли. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 66723,
+          "end_ms": 71850
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 72300,
+          "end_ms": 74580
+        }
+      ]
+    },
+    {
+      "id": "09",
+      "title": "Расторжение из-за переезда",
+      "wav": "09_contract_termination.wav",
+      "transcript": "09_contract_termination.txt",
+      "expectedOutcome": "contract_termination",
+      "expectedCategory": "red",
+      "clientType": "existing",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:24:00+00:00",
+      "durationSeconds": 72.9,
+      "sha256": "973f642915e10c96d4101c45b4da5a94a18189482c48232bd93d559c7e73a719",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Чем могу помочь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5056
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Здравствуйте. Я ваш абонент, дом двадцать в Озёрках. Переезжаю в другой город и хочу расторгнуть договор на интернет.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 5506,
+          "end_ms": 13203
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Вы хотите полностью прекратить обслуживание, а не временно приостановить?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 13653,
+          "end_ms": 18813
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Да, полностью. Возвращаться в этот дом не планирую.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 19263,
+          "end_ms": 23077
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Проверим владельца договора и порядок возврата оборудования. Само обращение ещё не означает, что связь уже отключена.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 23527,
+          "end_ms": 33175
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Терминал выдавали во временное пользование. Куда его принести?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 33625,
+          "end_ms": 37662
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Адрес и время приёма укажем в памятке после проверки договора. Возврат оформляется отдельно с подтверждением.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 38112,
+          "end_ms": 46440
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Понятно. Примите заявление на расторжение с первого числа следующего месяца.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 46890,
+          "end_ms": 51895
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Заявление на расторжение принято. Дату фактического прекращения и окончательный расчёт подтвердим после проверки.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 52345,
+          "end_ms": 61105
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Нового подключения мне не нужно. Спасибо, до свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 61555,
+          "end_ms": 65720
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 66170,
+          "end_ms": 68450
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "title": "Расторжение из-за расходов",
+      "wav": "10_contract_termination.wav",
+      "transcript": "10_contract_termination.txt",
+      "expectedOutcome": "contract_termination",
+      "expectedCategory": "red",
+      "clientType": "existing",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:27:00+00:00",
+      "durationSeconds": 74.076,
+      "sha256": "d914cb3e398f97f5c253d7c930f8b195a0d65f5ada0d1d890fc6e369b15a563b",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! СкайНет, слушаю вас.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5752
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Я действующий клиент из Берёзок, участок тринадцать. Хочу расторгнуть договор: расходы сократили, интернет дома больше не потянем.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6202,
+          "end_ms": 15220
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Могу проверить более дешёвый тариф. Хотите сначала узнать условия?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 15670,
+          "end_ms": 22078
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Нет, решение уже приняли. Нам нужен не другой тариф, а прекращение договора.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 22528,
+          "end_ms": 27934
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Хорошо. Для заявления нужна проверка данных владельца. Окончательную сумму рассчитает расчётный отдел.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 28384,
+          "end_ms": 37672
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Если есть переплата, она пропадёт?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 38122,
+          "end_ms": 40801
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Не буду обещать способ возврата без проверки. В заявлении можно отдельно указать вопрос об остатке.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 41251,
+          "end_ms": 48955
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Укажите, пожалуйста. Но просьбу о расторжении это не отменяет.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 49405,
+          "end_ms": 53687
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Заявление на прекращение договора принято, вопрос о переплате отмечен. Фактическое отключение и расчёт ещё не подтверждены.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 54137,
+          "end_ms": 63809
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Понял. Спасибо, до свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 64259,
+          "end_ms": 66895
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 67345,
+          "end_ms": 69625
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "title": "Расторжение после повторных обрывов",
+      "wav": "11_contract_termination.wav",
+      "transcript": "11_contract_termination.txt",
+      "expectedOutcome": "contract_termination",
+      "expectedCategory": "red",
+      "clientType": "existing",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:30:00+00:00",
+      "durationSeconds": 76.382,
+      "sha256": "ec3475cdcbbae9cb477b66f42465ba728515f34eeea48041f03c24ef89ea898d",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый вечер! Чем могу помочь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5152
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Я из Рощино, дом пять. У меня уже подключён СкайНет. За неделю три раза пропадал интернет, поэтому пришёл расторгнуть договор.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 5602,
+          "end_ms": 14260
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Сожалею, что столкнулись с проблемой. Можем оформить техническую проверку.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 14710,
+          "end_ms": 21574
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Проверки уже просил. Сейчас хочу именно прекратить договор, новую техническую заявку не надо.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 22024,
+          "end_ms": 28329
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Ваше решение услышала. Рассказ об обрывах зафиксирую как сообщение клиента, а не подтверждённый технический акт.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 28779,
+          "end_ms": 37827
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Да, так и запишите. Какие действия нужны для расторжения?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 38277,
+          "end_ms": 42416
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Проверяем владельца, принимаем заявление, затем подтверждаем окончательный расчёт и порядок возврата оборудования.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 42866,
+          "end_ms": 50642
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Я владелец, документы принёс. Прошу принять заявление.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 51092,
+          "end_ms": 55292
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Заявление на расторжение принято. Причина со слов клиента — повторные обрывы. Связь в эту минуту автоматически не отключается.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 55742,
+          "end_ms": 66758
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 67208,
+          "end_ms": 69202
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 69652,
+          "end_ms": 71932
+        }
+      ]
+    },
+    {
+      "id": "12",
+      "title": "Продажа дома без переноса договора",
+      "wav": "12_contract_termination.wav",
+      "transcript": "12_contract_termination.txt",
+      "expectedOutcome": "contract_termination",
+      "expectedCategory": "red",
+      "clientType": "existing",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:33:00+00:00",
+      "durationSeconds": 68.417,
+      "sha256": "9edba0ca37fa9139c147a2721bc040b7d2b496848f06f5ab3a8fe32e9d7d88c6",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Доброе утро! С чем обращаетесь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5416
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Продал дом в Новых лугах, участок двадцать один. Интернет у вас оформлен на меня, хочу закрыть договор.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 5866,
+          "end_ms": 12693
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Новый собственник хочет переоформить действующий договор?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 13143,
+          "end_ms": 17391
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Нет, он решит самостоятельно. Я не прошу перенос или переоформление, прошу расторжение своего договора.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 17841,
+          "end_ms": 25083
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Поняла. Уточним, какое оборудование принадлежит вам, а какое надо вернуть.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 25533,
+          "end_ms": 32277
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Роутер покупал сам, а оптическую коробку ставили вы.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 32727,
+          "end_ms": 36289
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Проверим по документам, не буду считать всё оборудование арендным заранее.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 36739,
+          "end_ms": 42283
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Хорошо. Заявление на прекращение обслуживания подпишу сегодня.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 42733,
+          "end_ms": 47141
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Приняла заявление на расторжение. Подтверждение даты закрытия и перечень возвращаемого оборудования отправим отдельно.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 47591,
+          "end_ms": 56495
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо. Новый договор сейчас не оформляем. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 56945,
+          "end_ms": 61237
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 61687,
+          "end_ms": 63967
+        }
+      ]
+    },
+    {
+      "id": "13",
+      "title": "Восстановление доступа в личный кабинет",
+      "wav": "13_other.wav",
+      "transcript": "13_other.txt",
+      "expectedOutcome": "other",
+      "expectedCategory": "gray",
+      "clientType": "existing",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:36:00+00:00",
+      "durationSeconds": 64.132,
+      "sha256": "75dfc88c9698ce94c99a136b0c02c7d76dd1fc1c8204b0f198561d8e888ceb9f",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Чем могу помочь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5056
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Здравствуйте. Интернет у вас уже работает, но я забыл пароль от личного кабинета.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 5506,
+          "end_ms": 10719
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Подключение менять не требуется? Нужен только доступ к учётной записи?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 11169,
+          "end_ms": 17385
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Да. Дома всё нормально, хочу посмотреть начисления.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 17835,
+          "end_ms": 21813
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Проверим, какой номер телефона привязан к договору. Сам пароль мне сообщать не надо.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 22263,
+          "end_ms": 29151
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Номер тот же, что был при подключении. Телефон с собой.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 29601,
+          "end_ms": 33894
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Покажу восстановление через официальный личный кабинет. Код из сообщения вводите самостоятельно и не диктуйте его.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 34344,
+          "end_ms": 42960
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Получилось, вошёл. Теперь вижу баланс.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 43410,
+          "end_ms": 46431
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Хорошо. Новую заявку на подключение не создавали, ваш действующий договор не меняли.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 46881,
+          "end_ms": 53961
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Именно это и было нужно. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 54411,
+          "end_ms": 56952
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 57402,
+          "end_ms": 59682
+        }
+      ]
+    },
+    {
+      "id": "14",
+      "title": "Перенос даты уже назначенного монтажа",
+      "wav": "14_other.wav",
+      "transcript": "14_other.txt",
+      "expectedOutcome": "other",
+      "expectedCategory": "gray",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:39:00+00:00",
+      "durationSeconds": 66.551,
+      "sha256": "488d1be5a693f1a12c556eb299a72fed3eb6b45991a4da71e84ef7c425b7c9be",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Расскажите, с каким вопросом пришли.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 6208
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "У меня уже есть заявка на подключение, оформлял на прошлой неделе. Монтаж назначен на четверг, а я в этот день уезжаю.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6658,
+          "end_ms": 14909
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "То есть нужно поменять дату существующего выезда, новую заявку оформлять не будем?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 15359,
+          "end_ms": 21095
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Да, только перенести на субботу, если возможно.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 21545,
+          "end_ms": 25046
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Проверю доступные интервалы у монтажного отдела. Субботу пока не могу подтвердить.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 25496,
+          "end_ms": 32504
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Если суббота занята, подойдёт понедельник после трёх.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 32954,
+          "end_ms": 36725
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Предпочтения передала. Сегодня до вечера сообщим окончательную дату по телефону.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 37175,
+          "end_ms": 43991
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Телефонный звонок подходит. Старую заявку не отменяйте.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 44441,
+          "end_ms": 48292
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Существующая заявка остаётся в работе. Новая заявка сегодня не зарегистрирована.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 48742,
+          "end_ms": 55894
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо, жду звонка. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 56344,
+          "end_ms": 59370
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 59820,
+          "end_ms": 62100
+        }
+      ]
+    },
+    {
+      "id": "15",
+      "title": "Разъяснение начислений по действующему договору",
+      "wav": "15_other.wav",
+      "transcript": "15_other.txt",
+      "expectedOutcome": "other",
+      "expectedCategory": "gray",
+      "clientType": "existing",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:42:00+00:00",
+      "durationSeconds": 62.987,
+      "sha256": "6eb6a7911681891de9d4b91041402107dfb7219059166f240344dbc0c8acdd04",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый вечер! Чем могу помочь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5152
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Я ваш абонент. В квитанции сумма больше обычной, хотел понять начисления.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 5602,
+          "end_ms": 11009
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Речь о действующем договоре, новое подключение не требуется?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 11459,
+          "end_ms": 16115
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Да, подключать ничего не нужно. Хочу узнать, почему сумма выросла.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 16565,
+          "end_ms": 21633
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Проверим детализацию после подтверждения владельца. Без неё причину называть не буду.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 22083,
+          "end_ms": 29115
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "У меня включена дополнительная услуга. Возможно, дело в ней.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 29565,
+          "end_ms": 33869
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Возможно, но это нужно сверить. Я передам запрос на разъяснение в расчётный отдел.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 34319,
+          "end_ms": 41135
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Хорошо. Договор не расторгаю и тариф пока не меняю.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 41585,
+          "end_ms": 45065
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Отметила только вопрос о начислениях. Завтра до шести сообщим результат по согласованному телефону.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 45515,
+          "end_ms": 53363
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 53813,
+          "end_ms": 55806
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 56256,
+          "end_ms": 58536
+        }
+      ]
+    },
+    {
+      "id": "16",
+      "title": "Справка о сроках работы мобильного офиса",
+      "wav": "16_other.wav",
+      "transcript": "16_other.txt",
+      "expectedOutcome": "other",
+      "expectedCategory": "gray",
+      "clientType": "unknown",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:45:00+00:00",
+      "durationSeconds": 65.658,
+      "sha256": "7442beb8a2c88b3937b8289cd7c06f30e1ced3f525705e4d6a62830d3ebb1e70",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Мобильный офис СкайНет.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5800
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Здравствуйте. Подскажите, когда вы приедете в наш посёлок в следующий раз?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6250,
+          "end_ms": 11486
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Какой населённый пункт вас интересует?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 11936,
+          "end_ms": 15416
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Лесная долина. Сосед просил узнать расписание, сам сегодня занят.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 15866,
+          "end_ms": 20876
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "По учебному расписанию следующий выезд в среду, с одиннадцати до пяти. Расписание перед поездкой лучше уточнить.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 21326,
+          "end_ms": 30062
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Спасибо. А консультация у вас платная?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 30512,
+          "end_ms": 33458
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Консультация бесплатная. Если будут вопросы о конкретном доме, понадобится его адрес.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 33908,
+          "end_ms": 41492
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Понятно. Сейчас ни свой договор, ни подключение не обсуждаю, только передам соседу время.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 41942,
+          "end_ms": 48166
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Хорошо. Никаких заявок и изменений договора по этому разговору не оформляли.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 48616,
+          "end_ms": 55384
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо за справку. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 55834,
+          "end_ms": 58477
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 58927,
+          "end_ms": 61207
+        }
+      ]
+    },
+    {
+      "id": "17",
+      "title": "Отказ из-за разового платежа",
+      "wav": "17_application_declined.wav",
+      "transcript": "17_application_declined.txt",
+      "expectedOutcome": "application_declined",
+      "expectedCategory": "red",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:48:00+00:00",
+      "durationSeconds": 63.196,
+      "sha256": "2930da4a7d8da9a33ce12bd11896816d1a97bbde54b02a85e6412006fc664459",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Хотите узнать условия подключения?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 6472
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Да. Дом восемь в Озёрках. Сейчас пользуемся мобильным интернетом.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6922,
+          "end_ms": 11688
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Предлагаю учебный тариф за девятьсот рублей в месяц. Разовое подключение — пять тысяч.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 12138,
+          "end_ms": 19554
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Пять тысяч сразу для меня дорого. Можно разделить платёж?",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 20004,
+          "end_ms": 23871
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Подтверждённой рассрочки в этом предложении у меня нет. Не стану обещать её без согласования.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 24321,
+          "end_ms": 31953
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Тогда не подходит. Сегодня заявку оформлять не буду.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 32403,
+          "end_ms": 36022
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Могу оставить вам расчёт, чтобы вернуться к вопросу позже?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 36472,
+          "end_ms": 40984
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Расчёт возьму, но это не согласие на оформление. От новой заявки отказываюсь.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 41434,
+          "end_ms": 46714
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Поняла. Заявка не создана, контакт на обзвон без согласия не передаю.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 47164,
+          "end_ms": 53572
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 54022,
+          "end_ms": 56015
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 56465,
+          "end_ms": 58745
+        }
+      ]
+    },
+    {
+      "id": "18",
+      "title": "Отказ без согласования с семьёй",
+      "wav": "18_application_declined.wav",
+      "transcript": "18_application_declined.txt",
+      "expectedOutcome": "application_declined",
+      "expectedCategory": "red",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:51:00+00:00",
+      "durationSeconds": 65.135,
+      "sha256": "95cb86369cfba96e91e2fd9b81d341340025269efead4f42f683eb4d3b420cc9",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Чем могу помочь?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5056
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Участок четырнадцать в Соснах. Думаю провести интернет, но окончательно решает супруга.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 5506,
+          "end_ms": 11285
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Могу объяснить стоимость и варианты, чтобы вы обсудили их дома.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 11735,
+          "end_ms": 16871
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Да, расскажите. Нам нужны два телефона и иногда телевизор.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 17321,
+          "end_ms": 21334
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Учебный тариф — семьсот рублей в месяц, стандартное подключение — четыре тысячи. Оборудование и трассу кабеля согласуем отдельно.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 21784,
+          "end_ms": 31936
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Я сейчас позвонил супруге, она против дополнительных расходов.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 32386,
+          "end_ms": 36702
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Можем пока только сохранить информацию без регистрации заявки.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 37152,
+          "end_ms": 41784
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Так и сделаем. Заявку не оформляйте, от подключения сегодня отказываемся.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 42234,
+          "end_ms": 47370
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Поняла, новой заявки нет. Без вашего нового согласия ничего оформлять не буду.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 47820,
+          "end_ms": 54780
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо за объяснение. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 55230,
+          "end_ms": 57955
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 58405,
+          "end_ms": 60685
+        }
+      ]
+    },
+    {
+      "id": "19",
+      "title": "Отказ в пользу другого предложения",
+      "wav": "19_application_declined.wav",
+      "transcript": "19_application_declined.txt",
+      "expectedOutcome": "application_declined",
+      "expectedCategory": "red",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:54:00+00:00",
+      "durationSeconds": 65.189,
+      "sha256": "ede95b392102c62446b12e01bca9242f2afbe7cf94e5d108eabe20d7ae5ce972",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый вечер! СкайНет, слушаю вас.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 5896
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Сравниваю предложения для дома двадцать два в Рощино. У другого оператора первый год дешевле.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6346,
+          "end_ms": 12076
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Стоит сравнить также цену после акции, оборудование и условия прекращения договора.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 12526,
+          "end_ms": 18982
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Я проверил. В моём случае их условия всё равно удобнее.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 19432,
+          "end_ms": 23435
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Наш учебный вариант стоит тысячу рублей в месяц, подключение — четыре тысячи. Не буду обещать скидку, которой у меня нет.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 23885,
+          "end_ms": 33509
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Понимаю. Тогда выбираю другого оператора.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 33959,
+          "end_ms": 36804
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Хотите, чтобы я оставила заявку на уточнение индивидуальных условий?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 37254,
+          "end_ms": 42510
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Нет. Ни заявку на подключение, ни заявку на подбор условий не создавайте. От оформления отказываюсь.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 42960,
+          "end_ms": 50074
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Принято. Заявка СкайНет не зарегистрирована.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 50524,
+          "end_ms": 55588
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо, до свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 56038,
+          "end_ms": 58008
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 58458,
+          "end_ms": 60738
+        }
+      ]
+    },
+    {
+      "id": "20",
+      "title": "Отказ из-за способа ввода кабеля",
+      "wav": "20_application_declined.wav",
+      "transcript": "20_application_declined.txt",
+      "expectedOutcome": "application_declined",
+      "expectedCategory": "red",
+      "clientType": "new",
+      "sourceCoverage": "complete",
+      "sourceOccurredAt": "2026-11-29T09:57:00+00:00",
+      "durationSeconds": 67.63,
+      "sha256": "864b62bc8ad1db491f0e6cd05b1a714412a01832c6f5e463cbd909dbb9893392",
+      "replies": [
+        {
+          "id": "R001",
+          "role": "manager",
+          "text": "Добрый день! Подскажите адрес для консультации.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 1000,
+          "end_ms": 6184
+        },
+        {
+          "id": "R002",
+          "role": "visitor",
+          "text": "Новые луга, дом семь. Хочу интернет, но фасад сверлить нельзя.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 6634,
+          "end_ms": 11367
+        },
+        {
+          "id": "R003",
+          "role": "manager",
+          "text": "Есть ли подготовленная труба или другой ввод коммуникаций?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 11817,
+          "end_ms": 16329
+        },
+        {
+          "id": "R004",
+          "role": "visitor",
+          "text": "Нет. Я рассчитывал, что вы обойдётесь вообще без ввода кабеля в дом.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 16779,
+          "end_ms": 21362
+        },
+        {
+          "id": "R005",
+          "role": "manager",
+          "text": "Для оптического подключения ввод нужен. Другой безопасный способ должен подтвердить инженер, заранее гарантировать его не могу.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 21812,
+          "end_ms": 31076
+        },
+        {
+          "id": "R006",
+          "role": "visitor",
+          "text": "Тогда мне сейчас это не подходит. Договор на такие работы не согласен.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 31526,
+          "end_ms": 36317
+        },
+        {
+          "id": "R007",
+          "role": "manager",
+          "text": "Можно оформить осмотр без обещания итогового подключения. Рассмотрим такой вариант?",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 36767,
+          "end_ms": 44231
+        },
+        {
+          "id": "R008",
+          "role": "visitor",
+          "text": "Нет, осмотр тоже не оформляйте. Сегодня я отказываюсь от любой новой заявки.",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 44681,
+          "end_ms": 50076
+        },
+        {
+          "id": "R009",
+          "role": "manager",
+          "text": "Хорошо. Ничего не зарегистрировано, выезд не назначен.",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 50526,
+          "end_ms": 55974
+        },
+        {
+          "id": "R010",
+          "role": "visitor",
+          "text": "Спасибо, что объяснили ограничения. До свидания!",
+          "voice": "Milena (Russian (Russia))",
+          "start_ms": 56424,
+          "end_ms": 60450
+        },
+        {
+          "id": "R011",
+          "role": "manager",
+          "text": "До свидания!",
+          "voice": "ru-RU-SvetlanaNeural",
+          "start_ms": 60900,
+          "end_ms": 63180
+        }
+      ]
+    }
+  ]
+}
