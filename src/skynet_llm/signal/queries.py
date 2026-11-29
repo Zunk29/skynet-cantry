@@ -1,13 +1,158 @@
-"""Authorized dialogue reads; a missing analysis is never a negative assessment."""
+"""Authorized collection filters and dialogue projections, before HTTP paging."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from datetime import date
+
+from pydantic import ValidationError
 
 from . import dto
-from .catalog import AccessPolicy, Account
+from .catalog import AccessPolicy, Account, CatalogService
+from .clock import work_date
 from .domain import DialogueRecord
+from .errors import AppError
 from .ports import DialogueAttributes, Repository, RepositorySnapshot
+from .work import WorkSessionService
+
+
+class _ListFilters(dto.DateRangeQuery):
+    """Internal service input; reuse M01's date-pair/exclusivity validators."""
+
+    manager_id: dto.BigIntId | None = None
+    assignment_id: dto.OpaqueId | None = None
+    location_id: dto.BigIntId | None = None
+
+
+def _filters(**values) -> _ListFilters:
+    try:
+        return _ListFilters(**values)
+    except ValidationError:
+        raise AppError(
+            400, dto.ErrorCode.INVALID_FILTER, "Некорректные параметры запроса"
+        ) from None
+
+
+def _in_period(value: date, filters: _ListFilters) -> bool:
+    # Inclusive local dates equal a half-open Moscow midnight interval. Comparing
+    # dates avoids overflowing the next midnight when to == date.max.
+    return filters.from_date is None or (
+        filters.to_date is not None and filters.from_date <= value <= filters.to_date
+    )
+
+
+class CollectionQueries:
+    """Only narrow authorized service results; IDs in filters never grant access."""
+
+    def __init__(
+        self,
+        repository: Repository,
+        catalog: CatalogService,
+        work: WorkSessionService,
+    ):
+        self.repository = repository
+        self.catalog = catalog
+        self.work = work
+
+    def sessions(
+        self,
+        account: Account,
+        *,
+        location_id: str | None = None,
+        manager_id: str | None = None,
+        assignment_id: str | None = None,
+        dispatch_id: str | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> dto.WorkSessionList:
+        with self.repository.lock:
+            collection = self.work.list(account)
+            filters = _filters(
+                location_id=location_id,
+                manager_id=manager_id,
+                assignment_id=assignment_id,
+                dispatch_id=dispatch_id,
+                from_date=from_date,
+                to_date=to_date,
+            )
+            # Membership is the explicit, already authorized assignment relation,
+            # never inferred from date, manager, office or a display label.
+            assignment_sessions = None
+            if filters.assignment_id is not None:
+                assignment_sessions = {
+                    sid
+                    for row in self.catalog.assignments(account).items
+                    if row.id == filters.assignment_id
+                    for sid in row.work_session_ids
+                }
+            items = [
+                row
+                for row in collection.items
+                if (
+                    filters.location_id is None
+                    or row.location_id == filters.location_id
+                )
+                and (filters.manager_id is None or row.manager_id == filters.manager_id)
+                and (
+                    filters.dispatch_id is None
+                    or row.dispatch_id == filters.dispatch_id
+                )
+                and (assignment_sessions is None or row.id in assignment_sessions)
+                and _in_period(work_date(row.started_at), filters)
+            ]
+            return collection.model_copy(update={"items": items})
+
+    def assignments(
+        self,
+        account: Account,
+        *,
+        dispatch_id: str | None = None,
+        manager_id: str | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> dto.AssignmentList:
+        with self.repository.lock:
+            collection = self.catalog.assignments(account)
+            filters = _filters(
+                dispatch_id=dispatch_id,
+                manager_id=manager_id,
+                from_date=from_date,
+                to_date=to_date,
+            )
+            schedule = self.catalog.catalog.snapshot()
+            items = [
+                row
+                for row in collection.items
+                if (
+                    filters.dispatch_id is None
+                    or row.dispatch_id == filters.dispatch_id
+                )
+                and (filters.manager_id is None or row.manager_id == filters.manager_id)
+                and _in_period(schedule.dispatches[row.dispatch_id].work_date, filters)
+            ]
+            return collection.model_copy(update={"items": items})
+
+    def dispatches(
+        self,
+        account: Account,
+        location_id: str,
+        *,
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> dto.DispatchList:
+        with self.repository.lock:
+            # The path location remains a direct object: retain its policy 404.
+            collection = self.catalog.dispatches(account, location_id)
+            filters = _filters(from_date=from_date, to_date=to_date)
+            return collection.model_copy(
+                update={
+                    "items": [
+                        row
+                        for row in collection.items
+                        if _in_period(row.work_date, filters)
+                    ]
+                }
+            )
 
 
 class DialogueQueries:

@@ -158,3 +158,187 @@ class SignalAppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
         self.assertFalse(self.client.cookies.get(SESSION_COOKIE))
+
+    def test_r1_filter_reproductions_no_longer_return_unfiltered_collections(self):
+        self.sign_in()
+        for route in ("/work-sessions", "/assignments"):
+            result = self.api.request("GET", route, params={"managerId": "1"})
+            self.assertTrue(result["items"])
+            self.assertTrue(all(row["managerId"] == "1" for row in result["items"]))
+            result = self.api.request(
+                "GET",
+                route,
+                params={"from": "2099-01-01", "to": "2099-01-02"},
+            )
+            self.assertEqual(result["items"], [])
+            self.assertIsNone(result["nextCursor"])
+        for route, filters in (
+            ("/work-sessions", {"assignmentId": "does-not-exist"}),
+            ("/work-sessions", {"dispatchId": "does-not-exist"}),
+            ("/assignments", {"dispatchId": "does-not-exist"}),
+        ):
+            result = self.api.request("GET", route, params=filters)
+            self.assertEqual(result["items"], [])
+            self.assertIsNone(result["nextCursor"])
+        result = self.api.request(
+            "GET",
+            "/locations/{id}/dispatches",
+            parameters={"id": "1"},
+            params={"from": "2099-01-01", "to": "2099-01-02"},
+        )
+        self.assertEqual(result["items"], [])
+        self.assertIsNone(result["nextCursor"])
+
+    def test_date_and_id_validation_is_safe_400_for_all_filtered_routes(self):
+        self.sign_in()
+        routes = (
+            ("/work-sessions", {}),
+            ("/assignments", {}),
+            ("/locations/{id}/dispatches", {"id": "1"}),
+        )
+        invalid_dates = (
+            {"from": "secret-invalid"},
+            {"from": "2026-11-29"},
+            {"to": "2026-11-29"},
+            {"from": "2026-11-29", "to": "2026-11-28"},
+            {"from": "2026-02-30", "to": "2026-11-29"},
+        )
+        for route, path in routes:
+            for filters in invalid_dates:
+                with self.subTest(route=route, filters=filters):
+                    result = self.api.request(
+                        "GET", route, parameters=path, params=filters, expected=400
+                    )
+                    self.assertEqual(result["error"]["code"], "invalid_filter")
+                    self.assertNotIn("secret", result["error"]["message"])
+        for route in ("/work-sessions", "/assignments"):
+            for filters in (
+                {"managerId": "01"},
+                {"managerId": "not-an-id"},
+                {"dispatchId": ""},
+                {
+                    "dispatchId": "dispatch-1-2026-11-29",
+                    "from": "2026-11-28",
+                    "to": "2026-11-29",
+                },
+            ):
+                result = self.api.request("GET", route, params=filters, expected=400)
+                self.assertEqual(result["error"]["code"], "invalid_filter")
+
+    def test_combined_session_and_assignment_filters_intersect(self):
+        self.sign_in()
+        assignment = "dispatch-1-2026-11-29-manager-1"
+        result = self.api.request(
+            "GET",
+            "/work-sessions",
+            params={
+                "locationId": "1",
+                "managerId": "1",
+                "assignmentId": assignment,
+                "from": "2026-11-29",
+                "to": "2026-11-29",
+            },
+        )
+        self.assertEqual([row["id"] for row in result["items"]], ["101"])
+        result = self.api.request(
+            "GET",
+            "/work-sessions",
+            params={"managerId": "2", "assignmentId": assignment},
+        )
+        self.assertEqual(result["items"], [])
+        result = self.api.request(
+            "GET",
+            "/assignments",
+            params={"dispatchId": "dispatch-1-2026-11-29", "managerId": "1"},
+        )
+        self.assertEqual([row["id"] for row in result["items"]], [assignment])
+
+    def test_filtered_pagination_only_counts_and_cursors_matching_subset(self):
+        self.sign_in()
+        for route, path, filters, expected_ids in (
+            ("/work-sessions", {}, {"managerId": "1"}, {"91", "92", "101"}),
+            (
+                "/assignments",
+                {},
+                {"managerId": "1"},
+                {
+                    "dispatch-1-2026-11-29-manager-1",
+                    "dispatch-1-2026-11-28-a-manager-1",
+                    "dispatch-1-2026-11-28-b-manager-1",
+                },
+            ),
+            (
+                "/locations/{id}/dispatches",
+                {"id": "1"},
+                {"from": "2026-11-29", "to": "2026-11-29"},
+                {"dispatch-1-2026-11-29", "dispatch-5-2026-11-29"},
+            ),
+        ):
+            seen = []
+            cursor = None
+            for _ in range(len(expected_ids)):
+                params = {**filters, "limit": "1"}
+                if cursor is not None:
+                    params["cursor"] = cursor
+                page = self.api.request("GET", route, parameters=path, params=params)
+                self.assertEqual(len(page["items"]), 1)
+                seen.append(page["items"][0]["id"])
+                cursor = page["nextCursor"]
+            self.assertIsNone(cursor)
+            self.assertEqual(set(seen), expected_ids)
+            self.assertEqual(len(seen), len(set(seen)))
+        single = self.api.request(
+            "GET",
+            "/work-sessions",
+            params={"assignmentId": "dispatch-1-2026-11-29-manager-1", "limit": 1},
+        )
+        self.assertEqual(len(single["items"]), 1)
+        self.assertIsNone(single["nextCursor"])
+
+    def test_filters_and_pagination_never_expand_limited_supervisor_scope(self):
+        self.sign_in("supervisor-limited")
+        for route in ("/work-sessions", "/assignments"):
+            result = self.api.request("GET", route, params={"managerId": "3"})
+            self.assertEqual(result["items"], [])
+            self.assertIsNone(result["nextCursor"])
+        result = self.api.request(
+            "GET", "/work-sessions", params={"managerId": "1", "limit": 1}
+        )
+        seen = []
+        while True:
+            self.assertEqual(result["items"][0]["locationId"], "1")
+            seen.append(result["items"][0]["id"])
+            if result["nextCursor"] is None:
+                break
+            result = self.api.request(
+                "GET",
+                "/work-sessions",
+                params={"managerId": "1", "limit": 1, "cursor": result["nextCursor"]},
+            )
+        self.assertEqual(set(seen), {"91", "101"})
+        self.api.request(
+            "GET",
+            "/locations/{id}/dispatches",
+            parameters={"id": "2"},
+            params={"from": "2099-01-01", "to": "2099-01-02"},
+            expected=404,
+        )
+
+    def test_runtime_openapi_registers_every_static_query_filter(self):
+        runtime = self.app.openapi()
+        for route in ("/work-sessions", "/assignments", "/locations/{id}/dispatches"):
+            static = self.api.contract["paths"][route]["get"]
+            expected = {
+                parameter["name"]
+                for reference in static["parameters"]
+                for parameter in [self.api.resolve(reference["$ref"])]
+                if parameter["in"] == "query"
+            }
+            actual = {
+                parameter["name"]
+                for parameter in runtime["paths"]["/api/v2" + route]["get"][
+                    "parameters"
+                ]
+                if parameter["in"] == "query"
+            }
+            self.assertEqual(actual, expected)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from argparse import ArgumentParser
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Annotated, TypeVar, cast
 
@@ -28,7 +29,7 @@ from .http_support import (
     request_id,
 )
 from .ports import Clock
-from .queries import DialogueQueries
+from .queries import CollectionQueries, DialogueQueries
 from .spa import mount_frontend
 from .work import WorkSessionService
 
@@ -59,6 +60,7 @@ class Services:
     policy: AccessPolicy
     catalog: CatalogService
     work: WorkSessionService
+    collections: CollectionQueries
     dialogues: DialogueQueries
     pager: CursorPager
 
@@ -75,13 +77,16 @@ def create_services(data: DemoData, clock: Clock) -> Services:
     repository = data.repository
     policy = AccessPolicy(repository, data.catalog)
     attributes = {row.dialogue_id: row for row in data.sources.attributes.records}
+    catalog = CatalogService(repository, data.catalog, policy)
+    work = WorkSessionService(repository, data.catalog, policy, clock)
     return Services(
         data=data,
         clock=clock,
         auth=DemoSessionService(repository, data.accounts),
         policy=policy,
-        catalog=CatalogService(repository, data.catalog, policy),
-        work=WorkSessionService(repository, data.catalog, policy, clock),
+        catalog=catalog,
+        work=work,
+        collections=CollectionQueries(repository, catalog, work),
         dialogues=DialogueQueries(repository, policy, attributes=lambda: attributes),
         pager=CursorPager(),
     )
@@ -205,11 +210,15 @@ def create_app(
         id: str,
         request: Request,
         account: CurrentAccount,
+        from_date: date | None = Query(default=None, alias="from"),
+        to_date: date | None = Query(default=None, alias="to"),
         cursor: str | None = None,
         limit: Limit = 50,
     ):
         return paginate(
-            services.catalog.dispatches(account, id),
+            services.collections.dispatches(
+                account, id, from_date=from_date, to_date=to_date
+            ),
             request,
             cursor=cursor,
             limit=limit,
@@ -275,11 +284,21 @@ def create_app(
     def assignments(
         request: Request,
         account: CurrentAccount,
+        dispatch_id: dto.OpaqueId | None = Query(default=None, alias="dispatchId"),
+        manager_id: dto.BigIntId | None = Query(default=None, alias="managerId"),
+        from_date: date | None = Query(default=None, alias="from"),
+        to_date: date | None = Query(default=None, alias="to"),
         cursor: str | None = None,
         limit: Limit = 50,
     ):
         return paginate(
-            services.catalog.assignments(account),
+            services.collections.assignments(
+                account,
+                dispatch_id=dispatch_id,
+                manager_id=manager_id,
+                from_date=from_date,
+                to_date=to_date,
+            ),
             request,
             cursor=cursor,
             limit=limit,
@@ -294,14 +313,24 @@ def create_app(
     def sessions(
         request: Request,
         account: CurrentAccount,
-        location_id: str | None = Query(default=None, alias="locationId"),
-        dispatch_id: str | None = Query(default=None, alias="dispatchId"),
+        location_id: dto.BigIntId | None = Query(default=None, alias="locationId"),
+        dispatch_id: dto.OpaqueId | None = Query(default=None, alias="dispatchId"),
+        manager_id: dto.BigIntId | None = Query(default=None, alias="managerId"),
+        assignment_id: dto.OpaqueId | None = Query(default=None, alias="assignmentId"),
+        from_date: date | None = Query(default=None, alias="from"),
+        to_date: date | None = Query(default=None, alias="to"),
         cursor: str | None = None,
         limit: Limit = 50,
     ):
         return paginate(
-            services.work.list(
-                account, location_id=location_id, dispatch_id=dispatch_id
+            services.collections.sessions(
+                account,
+                location_id=location_id,
+                dispatch_id=dispatch_id,
+                manager_id=manager_id,
+                assignment_id=assignment_id,
+                from_date=from_date,
+                to_date=to_date,
             ),
             request,
             cursor=cursor,
