@@ -1,0 +1,30 @@
+{
+  "workSession": {
+    "id": "402",
+    "locationId": "23",
+    "locationName": "Озёрки",
+    "mobileOfficeId": "mobile-north-01",
+    "startedAt": "2026-11-29T07:00:00Z",
+    "endedAt": null
+  },
+  "workDate": "2026-11-29",
+  "latestDialogue": null,
+  "quality": {"met": 0, "evaluated": 0, "ratio": null, "reviewedDialogs": 0, "rubricVersions": [], "criteria": [], "reasonCode": "no_evaluated_criteria"},
+  "currentDailySummaryStatus": null,
+  "lastPublishedDailySummaryAvailability": "available",
+  "lastPublishedDailySummary": {
+    "id": "102",
+    "managerId": "7",
+    "workDate": "2026-11-28",
+    "periodStart": "2026-11-27T21:00:00Z",
+    "periodEnd": "2026-11-28T21:00:00Z",
+    "completedAt": "2026-11-28T16:02:00Z",
+    "coverage": "partial",
+    "reviewedDialogs": 5,
+    "unreviewedDialogs": 1,
+    "dialoguesWithFindings": 2,
+    "missedCriteria": [
+      {"id": "explain_price", "rubricVersion": "demo-v1", "label": "Объяснили стоимость", "count": 2, "dialogueIds": ["188", "189"]}
+    ]
+  }
+}

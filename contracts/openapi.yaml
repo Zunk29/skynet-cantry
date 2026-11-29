@@ -1,0 +1,459 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: SkyNet Signal
+  version: 2.0.0
+  description: >-
+    M01 teaching contract. All BIGINTs are strings; unknown != zero.
+    Inclusive date queries become half-open Europe/Moscow intervals; asOf is UTC.
+    Missing/out-of-scope objects both 404. Authorization applies to every request
+    and every summary source. Static contract precedes consumers; FastAPI runtime
+    OpenAPI must be compared at integration. See docs/signal for semantic invariants.
+servers: [{url: /api/v2}]
+security: [{SignalSession: []}]
+paths:
+  /demo/accounts:
+    get:
+      operationId: listDemoAccounts
+      security: []
+      x-roles: []
+      description: Only teaching accounts supervisor and manager-1 through manager-24; no real accounts or permission policies.
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Teaching accounts, content: {application/json: {schema: {$ref: '#/components/schemas/DemoAccountList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '500': {$ref: '#/components/responses/500'}
+  /demo/session:
+    post:
+      operationId: createDemoSession
+      security: []
+      x-roles: []
+      description: accountId only. Server resolves role/scope and replaces the previous server demo session. No role or managerId accepted.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DemoSessionRequest'}}}}
+      responses:
+        '200':
+          description: Server session created
+          headers:
+            Set-Cookie:
+              description: signal_session=<opaque>; HttpOnly; SameSite=Lax; Path=/; Secure in HTTPS. Never returned in JSON.
+              schema: {type: string}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Me'}}}
+        '404': {$ref: '#/components/responses/404'}
+        '422': {$ref: '#/components/responses/422'}
+        '500': {$ref: '#/components/responses/500'}
+  /me:
+    get:
+      operationId: getMe
+      x-roles: [manager, supervisor]
+      responses:
+        '200': {description: Current account, content: {application/json: {schema: {$ref: '#/components/schemas/Me'}}}}
+        '401': {$ref: '#/components/responses/401'}
+        '500': {$ref: '#/components/responses/500'}
+  /me/work:
+    get:
+      operationId: getMyWork
+      x-roles: [manager]
+      responses:
+        '200': {description: Current or latest work context, content: {application/json: {schema: {$ref: '#/components/schemas/WorkContext'}}}}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '500': {$ref: '#/components/responses/500'}
+  /me/work-sessions/{id}/dialogues:
+    get:
+      operationId: listMyDialogues
+      x-roles: [manager]
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}, {$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Own dialogues only; empty list is 200, content: {application/json: {schema: {$ref: '#/components/schemas/DialogueList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /locations:
+    get:
+      operationId: listLocations
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Allowed locations; empty list is 200, content: {application/json: {schema: {$ref: '#/components/schemas/LocationList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '500': {$ref: '#/components/responses/500'}
+  /locations/{id}/dispatches:
+    get:
+      operationId: listLocationDispatches
+      x-roles: [supervisor]
+      description: No schedule means empty items with coverage=unavailable and reasonCode=schedule_unavailable, never guessed links.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}, {$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}]
+      responses:
+        '200': {description: Permitted dispatches, content: {application/json: {schema: {$ref: '#/components/schemas/DispatchList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /locations/{id}/overview:
+    get:
+      operationId: getLocationOverview
+      x-roles: [supervisor]
+      description: dispatchId excludes from/to. Without filters use last allowed dispatch, or available-session period if schedule unavailable.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}, {$ref: '#/components/parameters/DispatchId'}, {$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}, {$ref: '#/components/parameters/AsOf'}]
+      responses:
+        '200': {description: Scoped overview, content: {application/json: {schema: {$ref: '#/components/schemas/Overview'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /teams:
+    get:
+      operationId: listTeams
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Allowed teams or explicit unavailable catalog, content: {application/json: {schema: {$ref: '#/components/schemas/TeamList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '500': {$ref: '#/components/responses/500'}
+  /teams/{id}/overview:
+    get:
+      operationId: getTeamOverview
+      x-roles: [supervisor]
+      description: Historical assignments within date filter. Missing catalog explicitly sets catalogCoverage=unavailable; never inferred from office/date.
+      parameters: [{$ref: '#/components/parameters/OpaquePathId'}, {$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}, {$ref: '#/components/parameters/AsOf'}]
+      responses:
+        '200': {description: Team overview, content: {application/json: {schema: {$ref: '#/components/schemas/TeamOverview'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /managers:
+    get:
+      operationId: listManagers
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Accessible managers including inactive history, content: {application/json: {schema: {$ref: '#/components/schemas/ManagerList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '500': {$ref: '#/components/responses/500'}
+  /mobile-offices:
+    get:
+      operationId: listMobileOffices
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Configured permitted office codes not team IDs, content: {application/json: {schema: {$ref: '#/components/schemas/MobileOfficeList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '500': {$ref: '#/components/responses/500'}
+  /managers/{id}/profile:
+    get:
+      operationId: getManagerProfile
+      x-roles: [supervisor]
+      description: No full summary if any source is forbidden; summaryAvailability=unavailable, latestDailySummary=null, reasonCode explains restriction.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}, {$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}, {$ref: '#/components/parameters/AsOf'}]
+      responses:
+        '200': {description: Scoped employee profile, content: {application/json: {schema: {$ref: '#/components/schemas/ManagerProfile'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /work-sessions:
+    get:
+      operationId: listWorkSessions
+      x-roles: [supervisor]
+      description: Select an allowed session for import; filters never expand permissions.
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/LocationId'}, {$ref: '#/components/parameters/ManagerId'}, {$ref: '#/components/parameters/DispatchId'}, {$ref: '#/components/parameters/AssignmentId'}, {$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}]
+      responses:
+        '200': {description: Permitted sessions, content: {application/json: {schema: {$ref: '#/components/schemas/WorkSessionList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '500': {$ref: '#/components/responses/500'}
+    post:
+      operationId: openWorkSession
+      x-roles: [supervisor]
+      description: Open only by explicit assignmentId; reuse existing open session. Inactive manager/finalized day conflicts; start is server/demo clock.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/OpenWorkSessionRequest'}}}}
+      responses:
+        '200': {description: Opened or reused session, content: {application/json: {schema: {$ref: '#/components/schemas/WorkSessionListItem'}}}}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '409': {$ref: '#/components/responses/409'}
+        '422': {$ref: '#/components/responses/422'}
+        '500': {$ref: '#/components/responses/500'}
+  /assignments:
+    get:
+      operationId: listAssignments
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/DispatchId'}, {$ref: '#/components/parameters/ManagerId'}, {$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}]
+      responses:
+        '200': {description: Explicit permitted assignments, content: {application/json: {schema: {$ref: '#/components/schemas/AssignmentList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '500': {$ref: '#/components/responses/500'}
+  /work-sessions/{id}/dialogues:
+    get:
+      operationId: listSessionDialogues
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}, {$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Dialogues in permitted session, content: {application/json: {schema: {$ref: '#/components/schemas/DialogueList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /dialogues/{id}/review:
+    get:
+      operationId: getDialogueReview
+      x-roles: [manager, supervisor]
+      description: Full ordered replies; exact full-reply evidence from this dialogue. No accepted analysis is not_analyzed or import state, never completed by fallback.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}]
+      responses:
+        '200': {description: Dialogue review, content: {application/json: {schema: {$ref: '#/components/schemas/DialogueReview'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /locations/{id}/losses/evidence:
+    get:
+      operationId: listLocationsLossEvidence
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}, {$ref: '#/components/parameters/DispatchId'}, {$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}, {$ref: '#/components/parameters/AsOf'}, {$ref: '#/components/parameters/ReasonCode'}, {$ref: '#/components/parameters/Kind'}, {$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Scoped evidence for one loss column, content: {application/json: {schema: {$ref: '#/components/schemas/LossEvidenceList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /teams/{id}/losses/evidence:
+    get:
+      operationId: listTeamsLossEvidence
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/OpaquePathId'}, {$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}, {$ref: '#/components/parameters/AsOf'}, {$ref: '#/components/parameters/ReasonCode'}, {$ref: '#/components/parameters/Kind'}, {$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {description: Scoped evidence for one loss column, content: {application/json: {schema: {$ref: '#/components/schemas/LossEvidenceList'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /imports:
+    post:
+      operationId: createImport
+      x-roles: [supervisor]
+      description: >-
+        Check rights before bytes. Same Idempotency-Key with identical bytes/context
+        returns same job even after close; changed context/file is 409. New uploads
+        require active manager/open session. Each segment needs stable identity and
+        occurredAt within session; one visit may use sourceOccurredAt. Arbitrary
+        audio with no configured transcriber is 422. Actual format/size checked.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {multipart/form-data: {schema: {$ref: '#/components/schemas/ImportUpload'}}}}
+      responses:
+        '202': {description: Accepted or existing job, content: {application/json: {schema: {$ref: '#/components/schemas/ImportJob'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '409': {$ref: '#/components/responses/409'}
+        '413': {$ref: '#/components/responses/413'}
+        '415': {$ref: '#/components/responses/415'}
+        '422': {$ref: '#/components/responses/422'}
+        '500': {$ref: '#/components/responses/500'}
+  /imports/{id}:
+    get:
+      operationId: getImport
+      x-roles: [supervisor]
+      parameters: [{$ref: '#/components/parameters/OpaquePathId'}]
+      responses:
+        '200': {description: Job and segment results, content: {application/json: {schema: {$ref: '#/components/schemas/ImportJob'}}}}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '500': {$ref: '#/components/responses/500'}
+  /imports/{id}/retry:
+    post:
+      operationId: retryImport
+      x-roles: [supervisor]
+      description: Retry only retryable/unprocessed segments on same job ID; preserve successful dialogues. Repeating during processing reuses job; no retryable state is 409.
+      parameters: [{$ref: '#/components/parameters/OpaquePathId'}]
+      responses:
+        '202': {description: Same job, content: {application/json: {schema: {$ref: '#/components/schemas/ImportJob'}}}}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '409': {$ref: '#/components/responses/409'}
+        '500': {$ref: '#/components/responses/500'}
+  /work-sessions/{id}/close:
+    post:
+      operationId: closeWorkSession
+      x-roles: [supervisor]
+      description: Idempotent close at server/demo clock, no daily-summary publication or reopening.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}]
+      responses:
+        '200': {description: Closed session, content: {application/json: {schema: {$ref: '#/components/schemas/WorkSessionListItem'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '409': {$ref: '#/components/responses/409'}
+        '500': {$ref: '#/components/responses/500'}
+  /managers/{id}/daily-summaries/{date}/finalize:
+    post:
+      operationId: finalizeManagerDay
+      x-roles: [supervisor]
+      description: >-
+        Same service as scheduled completion. All day sessions must be accessible
+        (otherwise 404) and closed (otherwise 409). Unique day key, freeze cutoff,
+        bounded wait for accepted jobs. Repeats reuse job/result; failed -> pending;
+        completed immutable. Prevent new sessions for finalized day.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}, {$ref: '#/components/parameters/DatePath'}]
+      responses:
+        '202': {description: Existing or accepted summary job, content: {application/json: {schema: {$ref: '#/components/schemas/SummaryJob'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '409': {$ref: '#/components/responses/409'}
+        '500': {$ref: '#/components/responses/500'}
+  /locations/{id}/weekly-summaries/{weekStart}/finalize:
+    post:
+      operationId: finalizeLocationWeek
+      x-roles: [supervisor]
+      description: Monday weekStart in Europe/Moscow; only ended calendar weeks (otherwise 409). Unique weekly key and atomic sources/content; same scope checks and retries as daily finalization.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}, {$ref: '#/components/parameters/WeekStartPath'}]
+      responses:
+        '202': {description: Existing or accepted summary job, content: {application/json: {schema: {$ref: '#/components/schemas/SummaryJob'}}}}
+        '400': {$ref: '#/components/responses/400'}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '409': {$ref: '#/components/responses/409'}
+        '500': {$ref: '#/components/responses/500'}
+components:
+  securitySchemes:
+    SignalSession: {type: apiKey, in: cookie, name: signal_session}
+  parameters:
+    Cursor: {name: cursor, in: query, required: false, schema: {type: string, minLength: 1}}
+    Limit: {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    From: {name: from, in: query, required: false, description: 'Inclusive Moscow date, requires to.', schema: {type: string, format: date}}
+    To: {name: to, in: query, required: false, description: 'Inclusive Moscow date, requires from; to >= from.', schema: {type: string, format: date}}
+    AsOf: {name: asOf, in: query, required: false, description: 'UTC commercial-event cutoff, echoed in result.', schema: {type: string, format: date-time}}
+    DispatchId: {name: dispatchId, in: query, required: false, description: 'Mutually exclusive with explicit dates for overview/evidence.', schema: {type: string, minLength: 1}}
+    LocationId: {name: locationId, in: query, required: false, schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+    ManagerId: {name: managerId, in: query, required: false, schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+    AssignmentId: {name: assignmentId, in: query, required: false, schema: {type: string, minLength: 1}}
+    ReasonCode: {name: reasonCode, in: query, required: false, schema: {type: string, minLength: 1}}
+    Kind: {name: kind, in: query, required: true, schema: {$ref: '#/components/schemas/LossKind'}}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 200}}
+    BigIntPathId: {name: id, in: path, required: true, schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+    OpaquePathId: {name: id, in: path, required: true, schema: {type: string, minLength: 1}}
+    DatePath: {name: date, in: path, required: true, schema: {type: string, format: date}}
+    WeekStartPath: {name: weekStart, in: path, required: true, schema: {type: string, format: date}, description: Monday of an ended Moscow calendar week.}
+  responses:
+    '400': {description: Invalid filter or request parameters (invalid_filter), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+    '401': {description: Missing/expired server session (unauthenticated), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+    '403': {description: Operation forbidden to role (forbidden), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+    '404': {description: Missing or out-of-scope resource; indistinguishable (not_found), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+    '409': {description: State/idempotency/closed-day conflict (conflict), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+    '413': {description: Configured upload size exceeded (payload_too_large), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+    '415': {description: Actual file format unsupported (unsupported_media_type), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+    '422': {description: Unusable content or unconfigured audio transcriber (invalid_content), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+    '500': {description: Safe internal failure; no transcripts or secrets (internal_error), content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+  schemas:
+    AnalysisStatus: {"enum":["not_analyzed","queued","processing","failed","completed","needs_review"],"title":"AnalysisStatus","type":"string"}
+    ApiError: {"additionalProperties":false,"properties":{"code":{"$ref":"#/components/schemas/ErrorCode"},"message":{"minLength":1,"pattern":"\\S","title":"Message","type":"string"},"requestId":{"minLength":1,"pattern":"\\S","title":"Requestid","type":"string"}},"required":["code","message","requestId"],"title":"ApiError","type":"object"}
+    Assignment: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"dispatchId":{"minLength":1,"pattern":"\\S","title":"Dispatchid","type":"string"},"managerId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Managerid","type":"string"},"workSessionIds":{"items":{"pattern":"^[1-9][0-9]{0,18}$","type":"string"},"title":"Worksessionids","type":"array"}},"required":["id","dispatchId","managerId","workSessionIds"],"title":"Assignment","type":"object"}
+    AssignmentList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/Assignment"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"},"coverage":{"$ref":"#/components/schemas/Coverage","default":"complete"},"reasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Reasoncode"}},"required":["items","nextCursor"],"title":"AssignmentList","type":"object"}
+    Category: {"enum":["green","gray","red"],"title":"Category","type":"string"}
+    Checklist: {"additionalProperties":false,"properties":{"sourceCoverage":{"$ref":"#/components/schemas/SourceCoverage"},"rubricVersion":{"minLength":1,"pattern":"\\S","title":"Rubricversion","type":"string"},"items":{"items":{"$ref":"#/components/schemas/ChecklistItem"},"title":"Items","type":"array"}},"required":["sourceCoverage","rubricVersion","items"],"title":"Checklist","type":"object"}
+    ChecklistItem: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"rubricVersion":{"minLength":1,"pattern":"\\S","title":"Rubricversion","type":"string"},"label":{"minLength":1,"pattern":"\\S","title":"Label","type":"string"},"status":{"$ref":"#/components/schemas/ChecklistStatus"},"evidence":{"items":{"$ref":"#/components/schemas/Evidence"},"title":"Evidence","type":"array"}},"required":["id","rubricVersion","label","status","evidence"],"title":"ChecklistItem","type":"object"}
+    ChecklistStatus: {"enum":["met","partial","missed","not_applicable","unverifiable"],"title":"ChecklistStatus","type":"string"}
+    ClientType: {"enum":["new","existing","unknown"],"title":"ClientType","type":"string"}
+    Coverage: {"enum":["complete","partial","unavailable"],"title":"Coverage","type":"string"}
+    DailySummary: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"managerId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Managerid","type":"string"},"workDate":{"format":"date","title":"Workdate","type":"string"},"periodStart":{"format":"date-time","title":"Periodstart","type":"string"},"periodEnd":{"format":"date-time","title":"Periodend","type":"string"},"completedAt":{"format":"date-time","title":"Completedat","type":"string"},"coverage":{"$ref":"#/components/schemas/Coverage"},"reviewedDialogs":{"minimum":0,"title":"Revieweddialogs","type":"integer"},"unreviewedDialogs":{"minimum":0,"title":"Unrevieweddialogs","type":"integer"},"dialoguesWithFindings":{"minimum":0,"title":"Dialogueswithfindings","type":"integer"},"missedCriteria":{"items":{"$ref":"#/components/schemas/MissedCriterion"},"title":"Missedcriteria","type":"array"}},"required":["id","managerId","workDate","periodStart","periodEnd","completedAt","coverage","reviewedDialogs","unreviewedDialogs","dialoguesWithFindings","missedCriteria"],"title":"DailySummary","type":"object"}
+    DateRangeQuery: {"additionalProperties":false,"properties":{"from":{"anyOf":[{"format":"date","type":"string"},{"type":"null"}],"default":null,"title":"From"},"to":{"anyOf":[{"format":"date","type":"string"},{"type":"null"}],"default":null,"title":"To"},"dispatchId":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Dispatchid"},"asOf":{"anyOf":[{"format":"date-time","type":"string"},{"type":"null"}],"default":null,"title":"Asof"}},"title":"DateRangeQuery","type":"object"}
+    DemoAccount: {"additionalProperties":false,"description":"Public *teaching-only* account; contains neither token nor access policy.","properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"name":{"minLength":1,"pattern":"\\S","title":"Name","type":"string"},"role":{"$ref":"#/components/schemas/Role"},"managerId":{"anyOf":[{"pattern":"^[1-9][0-9]{0,18}$","type":"string"},{"type":"null"}],"title":"Managerid"}},"required":["id","name","role","managerId"],"title":"DemoAccount","type":"object"}
+    DemoAccountList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/DemoAccount"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"}},"required":["items","nextCursor"],"title":"DemoAccountList","type":"object"}
+    DemoSessionRequest: {"additionalProperties":false,"properties":{"accountId":{"minLength":1,"pattern":"\\S","title":"Accountid","type":"string"}},"required":["accountId"],"title":"DemoSessionRequest","type":"object"}
+    DialogueList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/DialogueListItem"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"}},"required":["items","nextCursor"],"title":"DialogueList","type":"object"}
+    DialogueListItem: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"workSessionId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Worksessionid","type":"string"},"occurredAt":{"format":"date-time","title":"Occurredat","type":"string"},"clientType":{"$ref":"#/components/schemas/ClientType"},"category":{"anyOf":[{"$ref":"#/components/schemas/Category"},{"type":"null"}]},"outcome":{"$ref":"#/components/schemas/Outcome"},"analysisStatus":{"$ref":"#/components/schemas/AnalysisStatus"},"number":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Number"},"topic":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Topic"}},"required":["id","workSessionId","occurredAt","clientType","category","outcome","analysisStatus"],"title":"DialogueListItem","type":"object"}
+    DialogueReview: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"workSessionId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Worksessionid","type":"string"},"occurredAt":{"format":"date-time","title":"Occurredat","type":"string"},"clientType":{"$ref":"#/components/schemas/ClientType"},"category":{"anyOf":[{"$ref":"#/components/schemas/Category"},{"type":"null"}]},"outcome":{"$ref":"#/components/schemas/Outcome"},"analysisStatus":{"$ref":"#/components/schemas/AnalysisStatus"},"number":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Number"},"topic":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Topic"},"replies":{"items":{"$ref":"#/components/schemas/Reply"},"title":"Replies","type":"array"},"checklist":{"anyOf":[{"$ref":"#/components/schemas/Checklist"},{"type":"null"}]},"findings":{"items":{"$ref":"#/components/schemas/Finding"},"title":"Findings","type":"array"}},"required":["id","workSessionId","occurredAt","clientType","category","outcome","analysisStatus","replies","checklist","findings"],"title":"DialogueReview","type":"object"}
+    Dispatch: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"teamId":{"minLength":1,"pattern":"\\S","title":"Teamid","type":"string"},"locationId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Locationid","type":"string"},"mobileOfficeId":{"minLength":1,"pattern":"\\S","title":"Mobileofficeid","type":"string"},"workDate":{"format":"date","title":"Workdate","type":"string"}},"required":["id","teamId","locationId","mobileOfficeId","workDate"],"title":"Dispatch","type":"object"}
+    DispatchList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/Dispatch"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"},"coverage":{"$ref":"#/components/schemas/Coverage","default":"complete"},"reasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Reasoncode"}},"required":["items","nextCursor"],"title":"DispatchList","type":"object"}
+    ErrorCode: {"enum":["invalid_filter","unauthenticated","forbidden","not_found","conflict","payload_too_large","unsupported_media_type","invalid_content","internal_error","source_unavailable"],"title":"ErrorCode","type":"string"}
+    ErrorResponse: {"additionalProperties":false,"properties":{"error":{"$ref":"#/components/schemas/ApiError"}},"required":["error"],"title":"ErrorResponse","type":"object"}
+    Evidence: {"additionalProperties":false,"properties":{"replyId":{"minLength":1,"pattern":"\\S","title":"Replyid","type":"string"},"role":{"$ref":"#/components/schemas/ReplyRole"},"text":{"minLength":1,"pattern":"\\S","title":"Text","type":"string"}},"required":["replyId","role","text"],"title":"Evidence","type":"object"}
+    EvidenceBasis: {"enum":["explicit_feedback","explicit_statement","absence_in_transcript"],"title":"EvidenceBasis","type":"string"}
+    ExistingClientTopics: {"additionalProperties":false,"properties":{"total":{"$ref":"#/components/schemas/Metric"},"rows":{"items":{"$ref":"#/components/schemas/TopicRow"},"title":"Rows","type":"array"}},"required":["total","rows"],"title":"ExistingClientTopics","type":"object"}
+    Finding: {"additionalProperties":false,"properties":{"kind":{"$ref":"#/components/schemas/FindingKind"},"title":{"minLength":1,"pattern":"\\S","title":"Title","type":"string"},"description":{"minLength":1,"pattern":"\\S","title":"Description","type":"string"},"guidelineItem":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Guidelineitem"},"recommendation":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Recommendation"},"evidenceBasis":{"$ref":"#/components/schemas/EvidenceBasis"},"verificationState":{"$ref":"#/components/schemas/VerificationState"},"evidence":{"items":{"$ref":"#/components/schemas/Evidence"},"title":"Evidence","type":"array"}},"required":["kind","title","description","guidelineItem","recommendation","evidenceBasis","verificationState","evidence"],"title":"Finding","type":"object"}
+    FindingKind: {"enum":["manager_error","client_problem"],"title":"FindingKind","type":"string"}
+    Focus: {"additionalProperties":false,"properties":{"title":{"minLength":1,"pattern":"\\S","title":"Title","type":"string"},"action":{"minLength":1,"pattern":"\\S","title":"Action","type":"string"},"affectedDialogues":{"minimum":0,"title":"Affecteddialogues","type":"integer"},"baseDialogues":{"minimum":0,"title":"Basedialogues","type":"integer"},"evidence":{"items":{"$ref":"#/components/schemas/FocusEvidence"},"title":"Evidence","type":"array"}},"required":["title","action","affectedDialogues","baseDialogues","evidence"],"title":"Focus","type":"object"}
+    FocusEvidence: {"additionalProperties":false,"properties":{"dialogueId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Dialogueid","type":"string"},"quote":{"anyOf":[{"$ref":"#/components/schemas/Evidence"},{"type":"null"}]},"description":{"minLength":1,"pattern":"\\S","title":"Description","type":"string"},"verificationState":{"$ref":"#/components/schemas/VerificationState"}},"required":["dialogueId","quote","description","verificationState"],"title":"FocusEvidence","type":"object"}
+    ImportDialogue: {"additionalProperties":false,"properties":{"segmentKey":{"minLength":1,"pattern":"\\S","title":"Segmentkey","type":"string"},"dialogueId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Dialogueid","type":"string"},"analysisStatus":{"$ref":"#/components/schemas/AnalysisStatus"}},"required":["segmentKey","dialogueId","analysisStatus"],"title":"ImportDialogue","type":"object"}
+    ImportJob: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"status":{"$ref":"#/components/schemas/ImportStatus"},"workSessionId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Worksessionid","type":"string"},"detectedSegments":{"minimum":0,"title":"Detectedsegments","type":"integer"},"completedSegments":{"minimum":0,"title":"Completedsegments","type":"integer"},"failedSegments":{"minimum":0,"title":"Failedsegments","type":"integer"},"dialogues":{"items":{"$ref":"#/components/schemas/ImportDialogue"},"title":"Dialogues","type":"array"},"errors":{"items":{"$ref":"#/components/schemas/ImportSegmentError"},"title":"Errors","type":"array"}},"required":["id","status","workSessionId","detectedSegments","completedSegments","failedSegments","dialogues","errors"],"title":"ImportJob","type":"object"}
+    ImportMetadata: {"additionalProperties":false,"description":"Multipart text fields; the binary file is described separately in OpenAPI.","properties":{"workSessionId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Worksessionid","type":"string"},"sourceOccurredAt":{"anyOf":[{"format":"date-time","type":"string"},{"type":"null"}],"default":null,"title":"Sourceoccurredat"}},"required":["workSessionId"],"title":"ImportMetadata","type":"object"}
+    ImportSegmentError: {"additionalProperties":false,"properties":{"segmentKey":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Segmentkey"},"code":{"minLength":1,"pattern":"\\S","title":"Code","type":"string"},"message":{"minLength":1,"pattern":"\\S","title":"Message","type":"string"},"retryable":{"title":"Retryable","type":"boolean"}},"required":["segmentKey","code","message","retryable"],"title":"ImportSegmentError","type":"object"}
+    ImportStatus: {"enum":["queued","processing","completed","partial","failed"],"title":"ImportStatus","type":"string"}
+    Location: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"name":{"minLength":1,"pattern":"\\S","title":"Name","type":"string"},"district":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"District"}},"required":["id","name","district"],"title":"Location","type":"object"}
+    LocationList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/Location"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"}},"required":["items","nextCursor"],"title":"LocationList","type":"object"}
+    LossEvidence: {"additionalProperties":false,"properties":{"dialogueId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Dialogueid","type":"string"},"eventAt":{"format":"date-time","title":"Eventat","type":"string"},"reasonCode":{"minLength":1,"pattern":"\\S","title":"Reasoncode","type":"string"},"reasonSource":{"$ref":"#/components/schemas/ReasonSource"},"quote":{"anyOf":[{"$ref":"#/components/schemas/Evidence"},{"type":"null"}]}},"required":["dialogueId","eventAt","reasonCode","reasonSource","quote"],"title":"LossEvidence","type":"object"}
+    LossEvidenceList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/LossEvidence"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"},"coverage":{"$ref":"#/components/schemas/Coverage"},"reasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Reasoncode"}},"required":["items","nextCursor","coverage","reasonCode"],"title":"LossEvidenceList","type":"object"}
+    LossRow: {"additionalProperties":false,"properties":{"reasonCode":{"minLength":1,"pattern":"\\S","title":"Reasoncode","type":"string"},"label":{"minLength":1,"pattern":"\\S","title":"Label","type":"string"},"withoutApplication":{"$ref":"#/components/schemas/Metric"},"disconnected":{"$ref":"#/components/schemas/Metric"}},"required":["reasonCode","label","withoutApplication","disconnected"],"title":"LossRow","type":"object"}
+    Losses: {"additionalProperties":false,"properties":{"withoutApplication":{"$ref":"#/components/schemas/Metric"},"disconnected":{"$ref":"#/components/schemas/Metric"},"rows":{"items":{"$ref":"#/components/schemas/LossRow"},"title":"Rows","type":"array"}},"required":["withoutApplication","disconnected","rows"],"title":"Losses","type":"object"}
+    LossKind: {"enum":["without_application","disconnected"],"title":"LossKind","type":"string"}
+    Manager: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"name":{"minLength":1,"pattern":"\\S","title":"Name","type":"string"},"isActive":{"title":"Isactive","type":"boolean"}},"required":["id","name","isActive"],"title":"Manager","type":"object"}
+    ManagerList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/Manager"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"}},"required":["items","nextCursor"],"title":"ManagerList","type":"object"}
+    ManagerProfile: {"additionalProperties":false,"properties":{"manager":{"$ref":"#/components/schemas/Manager"},"overview":{"$ref":"#/components/schemas/Overview"},"locationCount":{"minimum":0,"title":"Locationcount","type":"integer"},"sessionCount":{"minimum":0,"title":"Sessioncount","type":"integer"},"workSessions":{"items":{"$ref":"#/components/schemas/WorkSessionListItem"},"title":"Worksessions","type":"array"},"latestDailySummary":{"anyOf":[{"$ref":"#/components/schemas/DailySummary"},{"type":"null"}]},"summaryAvailability":{"$ref":"#/components/schemas/SummaryAvailability"},"summaryCoverage":{"$ref":"#/components/schemas/Coverage"},"summaryReasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Summaryreasoncode"}},"required":["manager","overview","locationCount","sessionCount","workSessions","latestDailySummary","summaryAvailability","summaryCoverage","summaryReasonCode"],"title":"ManagerProfile","type":"object"}
+    Me: {"additionalProperties":false,"properties":{"accountId":{"minLength":1,"pattern":"\\S","title":"Accountid","type":"string"},"name":{"minLength":1,"pattern":"\\S","title":"Name","type":"string"},"role":{"$ref":"#/components/schemas/Role"},"managerId":{"anyOf":[{"pattern":"^[1-9][0-9]{0,18}$","type":"string"},{"type":"null"}],"title":"Managerid"},"source":{"const":"demo","default":"demo","title":"Source","type":"string"}},"required":["accountId","name","role","managerId"],"title":"Me","type":"object"}
+    Metric: {"additionalProperties":false,"properties":{"value":{"anyOf":[{"minimum":0,"type":"number"},{"type":"null"}],"title":"Value"},"coverage":{"$ref":"#/components/schemas/Coverage"},"reasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Reasoncode"},"numerator":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null,"title":"Numerator"},"denominator":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null,"title":"Denominator"}},"required":["value","coverage"],"title":"Metric","type":"object"}
+    MissedCriterion: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"rubricVersion":{"minLength":1,"pattern":"\\S","title":"Rubricversion","type":"string"},"label":{"minLength":1,"pattern":"\\S","title":"Label","type":"string"},"count":{"minimum":0,"title":"Count","type":"integer"},"dialogueIds":{"items":{"pattern":"^[1-9][0-9]{0,18}$","type":"string"},"title":"Dialogueids","type":"array"}},"required":["id","rubricVersion","label","count","dialogueIds"],"title":"MissedCriterion","type":"object"}
+    MobileOffice: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"name":{"minLength":1,"pattern":"\\S","title":"Name","type":"string"}},"required":["id","name"],"title":"MobileOffice","type":"object"}
+    MobileOfficeList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/MobileOffice"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"}},"required":["items","nextCursor"],"title":"MobileOfficeList","type":"object"}
+    OpenWorkSessionRequest: {"additionalProperties":false,"properties":{"assignmentId":{"minLength":1,"pattern":"\\S","title":"Assignmentid","type":"string"}},"required":["assignmentId"],"title":"OpenWorkSessionRequest","type":"object"}
+    Outcome: {"enum":["application_created","application_declined","contract_termination","other","undetermined"],"title":"Outcome","type":"string"}
+    Overview: {"additionalProperties":false,"properties":{"scope":{"$ref":"#/components/schemas/Scope"},"period":{"$ref":"#/components/schemas/Period"},"asOf":{"format":"date-time","title":"Asof","type":"string"},"source":{"const":"demo","title":"Source","type":"string"},"sales":{"$ref":"#/components/schemas/Sales"},"losses":{"$ref":"#/components/schemas/Losses"},"existingClientTopics":{"$ref":"#/components/schemas/ExistingClientTopics"},"quality":{"$ref":"#/components/schemas/Quality"},"focus":{"anyOf":[{"$ref":"#/components/schemas/Focus"},{"type":"null"}]}},"required":["scope","period","asOf","source","sales","losses","existingClientTopics","quality","focus"],"title":"Overview","type":"object"}
+    PageQuery: {"additionalProperties":false,"properties":{"cursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Cursor"},"limit":{"default":50,"maximum":100,"minimum":1,"title":"Limit","type":"integer"}},"title":"PageQuery","type":"object"}
+    Period: {"additionalProperties":false,"description":"UTC instants delimiting a half-open Moscow calendar period.","properties":{"start":{"format":"date-time","title":"Start","type":"string"},"end":{"format":"date-time","title":"End","type":"string"}},"required":["start","end"],"title":"Period","type":"object"}
+    Quality: {"additionalProperties":false,"properties":{"met":{"minimum":0,"title":"Met","type":"integer"},"evaluated":{"minimum":0,"title":"Evaluated","type":"integer"},"ratio":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"title":"Ratio"},"reviewedDialogs":{"minimum":0,"title":"Revieweddialogs","type":"integer"},"rubricVersions":{"items":{"minLength":1,"pattern":"\\S","type":"string"},"title":"Rubricversions","type":"array"},"criteria":{"items":{"$ref":"#/components/schemas/QualityCriterion"},"title":"Criteria","type":"array"},"reasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Reasoncode"}},"required":["met","evaluated","ratio","reviewedDialogs","rubricVersions","criteria"],"title":"Quality","type":"object"}
+    QualityCriterion: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"rubricVersion":{"minLength":1,"pattern":"\\S","title":"Rubricversion","type":"string"},"label":{"minLength":1,"pattern":"\\S","title":"Label","type":"string"},"met":{"minimum":0,"title":"Met","type":"integer"},"evaluated":{"minimum":0,"title":"Evaluated","type":"integer"}},"required":["id","rubricVersion","label","met","evaluated"],"title":"QualityCriterion","type":"object"}
+    ReasonSource: {"enum":["analysis","crm","billing","source","unknown"],"title":"ReasonSource","type":"string"}
+    Reply: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"role":{"$ref":"#/components/schemas/ReplyRole"},"text":{"minLength":1,"pattern":"\\S","title":"Text","type":"string"},"startMs":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null,"title":"Startms"},"endMs":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null,"title":"Endms"}},"required":["id","role","text"],"title":"Reply","type":"object"}
+    ReplyRole: {"enum":["manager","visitor","unknown"],"title":"ReplyRole","type":"string"}
+    Role: {"enum":["manager","supervisor"],"title":"Role","type":"string"}
+    Sales: {"additionalProperties":false,"properties":{"newVisits":{"$ref":"#/components/schemas/Metric"},"applications":{"$ref":"#/components/schemas/Metric"},"connected":{"$ref":"#/components/schemas/Metric"},"visitToApplication":{"$ref":"#/components/schemas/Metric"},"applicationToConnection":{"$ref":"#/components/schemas/Metric"},"coverage":{"$ref":"#/components/schemas/SalesCoverage"}},"required":["newVisits","applications","connected","visitToApplication","applicationToConnection","coverage"],"title":"Sales","type":"object"}
+    SalesCoverage: {"additionalProperties":false,"properties":{"unknownClientType":{"minimum":0,"title":"Unknownclienttype","type":"integer"},"unknownOutcome":{"minimum":0,"title":"Unknownoutcome","type":"integer"},"unattributedApplications":{"minimum":0,"title":"Unattributedapplications","type":"integer"},"applicationsWithoutExternalId":{"minimum":0,"title":"Applicationswithoutexternalid","type":"integer"}},"required":["unknownClientType","unknownOutcome","unattributedApplications","applicationsWithoutExternalId"],"title":"SalesCoverage","type":"object"}
+    Scope: {"additionalProperties":false,"properties":{"kind":{"$ref":"#/components/schemas/ScopeKind"},"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"dispatchId":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Dispatchid"}},"required":["kind","id"],"title":"Scope","type":"object"}
+    ScopeKind: {"enum":["location","team","manager"],"title":"ScopeKind","type":"string"}
+    SourceCoverage: {"enum":["complete","excerpt","unknown"],"title":"SourceCoverage","type":"string"}
+    StoredAnalysisStatus: {"enum":["completed","needs_review"],"title":"StoredAnalysisStatus","type":"string"}
+    SummaryAvailability: {"enum":["available","unavailable","not_published"],"title":"SummaryAvailability","type":"string"}
+    SummaryJob: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"type":{"$ref":"#/components/schemas/SummaryType"},"managerId":{"anyOf":[{"pattern":"^[1-9][0-9]{0,18}$","type":"string"},{"type":"null"}],"title":"Managerid"},"locationId":{"anyOf":[{"pattern":"^[1-9][0-9]{0,18}$","type":"string"},{"type":"null"}],"title":"Locationid"},"periodStart":{"format":"date-time","title":"Periodstart","type":"string"},"periodEnd":{"format":"date-time","title":"Periodend","type":"string"},"status":{"$ref":"#/components/schemas/SummaryStatus"},"completedAt":{"anyOf":[{"format":"date-time","type":"string"},{"type":"null"}],"title":"Completedat"},"dailySummary":{"anyOf":[{"$ref":"#/components/schemas/DailySummary"},{"type":"null"}]},"weeklySummary":{"anyOf":[{"$ref":"#/components/schemas/WeeklySummary"},{"type":"null"}]},"errorMessage":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Errormessage"}},"required":["id","type","managerId","locationId","periodStart","periodEnd","status","completedAt","dailySummary","weeklySummary","errorMessage"],"title":"SummaryJob","type":"object"}
+    SummaryStatus: {"enum":["pending","processing","completed","failed"],"title":"SummaryStatus","type":"string"}
+    SummaryType: {"enum":["manager_daily","location_weekly"],"title":"SummaryType","type":"string"}
+    Team: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"name":{"minLength":1,"pattern":"\\S","title":"Name","type":"string"},"members":{"items":{"$ref":"#/components/schemas/TeamMember"},"title":"Members","type":"array"}},"required":["id","name","members"],"title":"Team","type":"object"}
+    TeamList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/Team"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"},"coverage":{"$ref":"#/components/schemas/Coverage","default":"complete"},"reasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Reasoncode"}},"required":["items","nextCursor"],"title":"TeamList","type":"object"}
+    TeamMember: {"additionalProperties":false,"properties":{"manager":{"$ref":"#/components/schemas/Manager"},"validFrom":{"format":"date","title":"Validfrom","type":"string"},"validTo":{"anyOf":[{"format":"date","type":"string"},{"type":"null"}],"title":"Validto"}},"required":["manager","validFrom","validTo"],"title":"TeamMember","type":"object"}
+    TeamOverview: {"additionalProperties":false,"properties":{"scope":{"$ref":"#/components/schemas/Scope"},"period":{"$ref":"#/components/schemas/Period"},"asOf":{"format":"date-time","title":"Asof","type":"string"},"source":{"const":"demo","title":"Source","type":"string"},"sales":{"$ref":"#/components/schemas/Sales"},"losses":{"$ref":"#/components/schemas/Losses"},"existingClientTopics":{"$ref":"#/components/schemas/ExistingClientTopics"},"quality":{"$ref":"#/components/schemas/Quality"},"focus":{"anyOf":[{"$ref":"#/components/schemas/Focus"},{"type":"null"}]},"team":{"anyOf":[{"$ref":"#/components/schemas/Team"},{"type":"null"}]},"members":{"items":{"$ref":"#/components/schemas/Manager"},"title":"Members","type":"array"},"dispatches":{"items":{"$ref":"#/components/schemas/Dispatch"},"title":"Dispatches","type":"array"},"memberOverviews":{"items":{"$ref":"#/components/schemas/Overview"},"title":"Memberoverviews","type":"array"},"catalogCoverage":{"$ref":"#/components/schemas/Coverage"},"catalogReasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Catalogreasoncode"}},"required":["scope","period","asOf","source","sales","losses","existingClientTopics","quality","focus","team","members","dispatches","memberOverviews","catalogCoverage","catalogReasonCode"],"title":"TeamOverview","type":"object"}
+    TopicRow: {"additionalProperties":false,"properties":{"topicCode":{"minLength":1,"pattern":"\\S","title":"Topiccode","type":"string"},"label":{"minLength":1,"pattern":"\\S","title":"Label","type":"string"},"count":{"$ref":"#/components/schemas/Metric"}},"required":["topicCode","label","count"],"title":"TopicRow","type":"object"}
+    VerificationState: {"enum":["unverified","reported"],"title":"VerificationState","type":"string"}
+    WeeklySummary: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"locationId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Locationid","type":"string"},"periodStart":{"format":"date-time","title":"Periodstart","type":"string"},"periodEnd":{"format":"date-time","title":"Periodend","type":"string"},"completedAt":{"format":"date-time","title":"Completedat","type":"string"},"coverage":{"$ref":"#/components/schemas/Coverage"},"overview":{"$ref":"#/components/schemas/Overview"},"analysisIds":{"items":{"pattern":"^[1-9][0-9]{0,18}$","type":"string"},"title":"Analysisids","type":"array"}},"required":["id","locationId","periodStart","periodEnd","completedAt","coverage","overview","analysisIds"],"title":"WeeklySummary","type":"object"}
+    WorkContext: {"additionalProperties":false,"properties":{"workSession":{"anyOf":[{"$ref":"#/components/schemas/WorkSession"},{"type":"null"}]},"workDate":{"anyOf":[{"format":"date","type":"string"},{"type":"null"}],"title":"Workdate"},"latestDialogue":{"anyOf":[{"$ref":"#/components/schemas/DialogueListItem"},{"type":"null"}]},"quality":{"anyOf":[{"$ref":"#/components/schemas/Quality"},{"type":"null"}]},"currentDailySummaryStatus":{"anyOf":[{"$ref":"#/components/schemas/SummaryStatus"},{"type":"null"}]},"lastPublishedDailySummary":{"anyOf":[{"$ref":"#/components/schemas/DailySummary"},{"type":"null"}]},"lastPublishedDailySummaryAvailability":{"$ref":"#/components/schemas/SummaryAvailability","default":"not_published"}},"required":["workSession","workDate","latestDialogue","quality","currentDailySummaryStatus","lastPublishedDailySummary"],"title":"WorkContext","type":"object"}
+    WorkSession: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"locationId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Locationid","type":"string"},"locationName":{"minLength":1,"pattern":"\\S","title":"Locationname","type":"string"},"mobileOfficeId":{"minLength":1,"pattern":"\\S","title":"Mobileofficeid","type":"string"},"startedAt":{"format":"date-time","title":"Startedat","type":"string"},"endedAt":{"anyOf":[{"format":"date-time","type":"string"},{"type":"null"}],"title":"Endedat"}},"required":["id","locationId","locationName","mobileOfficeId","startedAt","endedAt"],"title":"WorkSession","type":"object"}
+    WorkSessionList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/WorkSessionListItem"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"}},"required":["items","nextCursor"],"title":"WorkSessionList","type":"object"}
+    WorkSessionListItem: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"locationId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Locationid","type":"string"},"locationName":{"minLength":1,"pattern":"\\S","title":"Locationname","type":"string"},"mobileOfficeId":{"minLength":1,"pattern":"\\S","title":"Mobileofficeid","type":"string"},"startedAt":{"format":"date-time","title":"Startedat","type":"string"},"endedAt":{"anyOf":[{"format":"date-time","type":"string"},{"type":"null"}],"title":"Endedat"},"managerId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Managerid","type":"string"},"managerName":{"minLength":1,"pattern":"\\S","title":"Managername","type":"string"},"assignmentId":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Assignmentid"},"dispatchId":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Dispatchid"},"teamId":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Teamid"}},"required":["id","locationId","locationName","mobileOfficeId","startedAt","endedAt","managerId","managerName","assignmentId","dispatchId","teamId"],"title":"WorkSessionListItem","type":"object"}
+    ImportUpload: {"type":"object","additionalProperties":false,"required":["workSessionId","file"],"properties":{"workSessionId":{"type":"string","pattern":"^[1-9][0-9]{0,18}$"},"file":{"type":"string","format":"binary","description":"UTF-8 TXT/JSON replies or teaching WAV/MP3."},"sourceOccurredAt":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]}}}
