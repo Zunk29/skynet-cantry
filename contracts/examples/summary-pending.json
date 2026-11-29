@@ -1,0 +1,5 @@
+{
+  "id": "103", "type": "manager_daily", "managerId": "1", "locationId": null,
+  "periodStart": "2026-11-28T21:00:00Z", "periodEnd": "2026-11-29T21:00:00Z",
+  "status": "pending", "completedAt": null, "dailySummary": null, "weeklySummary": null, "errorMessage": null
+}

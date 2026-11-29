@@ -13,6 +13,17 @@ dependencies = ["httpx>=0.28,<1", "pydantic>=2.12,<3", "python-dotenv>=1,<2", "S
 postgres = ["psycopg[binary]>=3.2,<4"]
 audio = ["vosk==0.3.45", "sounddevice==0.5.6", "webrtcvad-wheels==2.0.14.post1"]
 stt = ["whisperx==3.8.6"]
+signal = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "python-multipart>=0.0.20,<1",
+]
+dev = [
+    "ruff>=0.11,<1",
+    "mypy>=1.15,<2",
+    "PyYAML>=6,<7",
+    "openapi-spec-validator>=0.7,<1",
+]
 
 [project.scripts]
 skynet-analyze = "skynet_llm.cli:main"
@@ -28,6 +39,7 @@ namespaces = false
 skynet_llm = ["resources/prompts/*.txt", "resources/checklists/*.json", "resources/viewer/*"]
 
 [tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
 extend-select = ["I"]
 
 [tool.ruff.lint.per-file-ignores]
