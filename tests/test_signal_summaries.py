@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from threading import Event
 
 from test_signal_report_service import save_teaching_analysis
@@ -33,8 +33,12 @@ class SummaryTests(unittest.TestCase):
         self.supervisor = self.accounts["supervisor"]
         self.limited = self.accounts["supervisor-limited"]
         self.work = WorkSessionService(self.repo, self.catalog, self.policy, self.clock)
-        self.reports = ReportsService(self.repo, self.catalog, self.policy, self.clock, self.data.sources)
-        self.service = SummaryService(self.repo, self.policy, self.work, self.clock, self.reports)
+        self.reports = ReportsService(
+            self.repo, self.catalog, self.policy, self.clock, self.data.sources
+        )
+        self.service = SummaryService(
+            self.repo, self.policy, self.work, self.clock, self.reports
+        )
 
     def test_two_locations_one_day_all_findings_dedup_and_exact_sources(self) -> None:
         save_teaching_analysis(self.repo, "91", "1", duplicates=True)
@@ -43,28 +47,114 @@ class SummaryTests(unittest.TestCase):
         assert result.daily_summary is not None
         summary = result.daily_summary
         self.assertEqual(result.status, dto.SummaryStatus.COMPLETED)
-        self.assertEqual((summary.reviewed_dialogs, summary.unreviewed_dialogs, summary.dialogues_with_findings), (2, 0, 2))
+        self.assertEqual(
+            (
+                summary.reviewed_dialogs,
+                summary.unreviewed_dialogs,
+                summary.dialogues_with_findings,
+            ),
+            (2, 0, 2),
+        )
         self.assertEqual(summary.coverage, dto.Coverage.COMPLETE)
         self.assertTrue(summary.missed_criteria)
-        self.assertTrue(all(c.count == 2 and c.dialogue_ids == ["91", "92"] for c in summary.missed_criteria))
+        self.assertTrue(
+            all(
+                c.count == 2 and c.dialogue_ids == ["91", "92"]
+                for c in summary.missed_criteria
+            )
+        )
         sources = self.repo.snapshot().summary_sources
-        self.assertEqual({s.analysis_id for s in sources.values() if s.summary_id == result.id}, {"1", "2"})
+        self.assertEqual(
+            {s.analysis_id for s in sources.values() if s.summary_id == result.id},
+            {"1", "2"},
+        )
         record = self.repo.snapshot().summaries[result.id]
         self.assertEqual(record.prompt_version, "signal-summary-code-v1")
         self.assertEqual(record.model_name, "deterministic-demo")
         self.assertEqual((summary.period_start.hour, summary.period_end.hour), (21, 21))
-        self.assertEqual(dto.SummaryJob.model_validate_json(result.model_dump_json()), result)
+        self.assertEqual(
+            dto.SummaryJob.model_validate_json(result.model_dump_json()), result
+        )
 
-    def test_partial_completed_needs_review_is_used_for_coverage_not_coaching(self) -> None:
+    def test_current_and_historical_analysis_summaries_use_same_public_api(
+        self,
+    ) -> None:
+        save_teaching_analysis(self.repo, "91", "1", current=True)
+        save_teaching_analysis(self.repo, "92", "2")
+        result = self.service.finalize_daily(self.supervisor, "1", DAY)
+        assert result.daily_summary is not None
+        self.assertEqual(result.status, dto.SummaryStatus.COMPLETED)
+        self.assertEqual(result.daily_summary.reviewed_dialogs, 2)
+        self.assertTrue(
+            all(
+                c.dialogue_ids == ["91", "92"]
+                for c in result.daily_summary.missed_criteria
+            )
+        )
+        self.assertEqual(
+            {s.analysis_id for s in self.repo.snapshot().summary_sources.values()},
+            {"1", "2"},
+        )
+
+    def test_first_cutoff_excludes_later_visit_even_after_failed_retry(self) -> None:
+        save_teaching_analysis(self.repo, "91", "1")
+        save_teaching_analysis(self.repo, "92", "2")
+        cutoff = datetime(2026, 11, 28, 10, tzinfo=UTC)
+        self.clock = FrozenClock(cutoff)
+        self.work = WorkSessionService(self.repo, self.catalog, self.policy, self.clock)
+        self.reports = ReportsService(
+            self.repo, self.catalog, self.policy, self.clock, self.data.sources
+        )
+
+        def fail(
+            record: SummaryRecord, snap: RepositorySnapshot, now: datetime
+        ) -> dto.DailySummary:
+            raise RuntimeError("transient failure")
+
+        failing = SummaryService(
+            self.repo, self.policy, self.work, self.clock, self.reports, builder=fail
+        )
+        first = failing.finalize_daily(self.supervisor, "1", DAY)
+        self.assertEqual(first.status, dto.SummaryStatus.FAILED)
+        self.clock.advance(timedelta(hours=3))
+        service = SummaryService(
+            self.repo, self.policy, self.work, self.clock, self.reports
+        )
+        retry = service.finalize_daily(self.supervisor, "1", DAY)
+        assert retry.daily_summary is not None
+        self.assertEqual(retry.id, first.id)
+        self.assertEqual(retry.status, dto.SummaryStatus.COMPLETED)
+        self.assertEqual(retry.daily_summary.reviewed_dialogs, 1)
+        self.assertEqual(retry.daily_summary.unreviewed_dialogs, 0)
+        self.assertEqual(
+            {s.analysis_id for s in self.repo.snapshot().summary_sources.values()},
+            {"1"},
+        )
+        self.assertEqual(self.repo.snapshot().summaries[first.id].created_at, cutoff)
+
+    def test_partial_completed_needs_review_is_used_for_coverage_not_coaching(
+        self,
+    ) -> None:
         save_teaching_analysis(self.repo, "91", "1")
         save_teaching_analysis(self.repo, "92", "2", review=True)
         result = self.service.finalize_daily(self.supervisor, "1", DAY)
         assert result.daily_summary is not None
         self.assertEqual(result.status, dto.SummaryStatus.COMPLETED)
         self.assertEqual(result.daily_summary.coverage, dto.Coverage.PARTIAL)
-        self.assertEqual((result.daily_summary.reviewed_dialogs, result.daily_summary.unreviewed_dialogs), (1, 1))
-        self.assertTrue(all(c.dialogue_ids == ["91"] for c in result.daily_summary.missed_criteria))
-        self.assertEqual({s.analysis_id for s in self.repo.snapshot().summary_sources.values()}, {"1", "2"})
+        self.assertEqual(
+            (
+                result.daily_summary.reviewed_dialogs,
+                result.daily_summary.unreviewed_dialogs,
+            ),
+            (1, 1),
+        )
+        self.assertTrue(
+            all(c.dialogue_ids == ["91"] for c in result.daily_summary.missed_criteria)
+        )
+        self.assertEqual(
+            {s.analysis_id for s in self.repo.snapshot().summary_sources.values()},
+            {"1", "2"},
+        )
         with self.assertRaises(AppError):
             save_teaching_analysis(self.repo, "92", "2")
 
@@ -83,7 +173,9 @@ class SummaryTests(unittest.TestCase):
         assert again.daily_summary is not None
         self.assertTrue(again.daily_summary.missed_criteria)
 
-    def test_all_source_acl_redacts_profile_summary_and_blocks_finalization(self) -> None:
+    def test_all_source_acl_redacts_profile_summary_and_blocks_finalization(
+        self,
+    ) -> None:
         save_teaching_analysis(self.repo, "91", "1")
         save_teaching_analysis(self.repo, "92", "2")
         with self.assertRaises(AppError) as caught:
@@ -92,26 +184,45 @@ class SummaryTests(unittest.TestCase):
         self.assertFalse(self.repo.snapshot().summaries)
         self.assertNotIn(("1", DAY), self.repo.snapshot().finalised_days)
         self.service.finalize_daily(self.supervisor, "1", DAY)
-        profile = self.reports.manager_profile(self.limited, "1", dto.DateRangeQuery(from_date=DAY, to_date=DAY))
+        profile = self.reports.manager_profile(
+            self.limited,
+            "1",
+            dto.DateRangeQuery.model_validate({"from": DAY, "to": DAY}),
+        )
         self.assertIsNone(profile.latest_daily_summary)
-        self.assertEqual(profile.summary_availability, dto.SummaryAvailability.UNAVAILABLE)
+        self.assertEqual(
+            profile.summary_availability, dto.SummaryAvailability.UNAVAILABLE
+        )
         self.assertEqual(profile.overview.sales.new_visits.value, 1)
         with self.assertRaises(AppError):
             self.service.finalize_daily(self.limited, "1", DAY)
 
-    def test_next_day_keeps_previous_summary_date_and_current_status_separate(self) -> None:
+    def test_next_day_keeps_previous_summary_date_and_current_status_separate(
+        self,
+    ) -> None:
         self.service.finalize_daily(self.supervisor, "1", DAY)
         context = self.reports.work_context(self.accounts["manager-1"])
         assert context.last_published_daily_summary is not None
         self.assertEqual(context.work_date, date(2026, 11, 29))
         self.assertEqual(context.last_published_daily_summary.work_date, DAY)
         self.assertIsNone(context.current_daily_summary_status)
-        self.assertEqual(context.last_published_daily_summary_availability, dto.SummaryAvailability.AVAILABLE)
+        self.assertEqual(
+            context.last_published_daily_summary_availability,
+            dto.SummaryAvailability.AVAILABLE,
+        )
 
-    def test_closing_first_session_does_not_publish_open_day_conflicts_then_seals(self) -> None:
-        self.repo.insert(WorkSessionRecord(
-            id="1000", manager_id="1", location_id="2", mobile_office_id="office-2", started_at=DEMO_NOW,
-        ))
+    def test_closing_first_session_does_not_publish_open_day_conflicts_then_seals(
+        self,
+    ) -> None:
+        self.repo.insert(
+            WorkSessionRecord(
+                id="1000",
+                manager_id="1",
+                location_id="2",
+                mobile_office_id="office-2",
+                started_at=DEMO_NOW,
+            )
+        )
         self.work.close(self.supervisor, "101")
         self.assertFalse(self.repo.snapshot().summaries)
         with self.assertRaises(AppError) as caught:
@@ -129,18 +240,26 @@ class SummaryTests(unittest.TestCase):
     def test_concurrent_final_key_processing_replay_and_wait_outside_lock(self) -> None:
         entered, release = Event(), Event()
         repo = self.repo
+
         class Waiter:
-            def wait_for_day(self, manager_id: str, value: date, cutoff: datetime, timeout: float) -> bool:
+            def wait_for_day(
+                self, manager_id: str, value: date, cutoff: datetime, timeout: float
+            ) -> bool:
                 # A different thread must acquire repo.lock while M05 waits.
                 with ThreadPoolExecutor(max_workers=1) as executor:
                     executor.submit(repo.snapshot).result(timeout=2)
                 entered.set()
                 return release.wait(2)
-        service = SummaryService(self.repo, self.policy, self.work, self.clock, self.reports, Waiter())
+
+        service = SummaryService(
+            self.repo, self.policy, self.work, self.clock, self.reports, Waiter()
+        )
         with ThreadPoolExecutor(max_workers=2) as executor:
             first = executor.submit(service.finalize_daily, self.supervisor, "1", DAY)
             self.assertTrue(entered.wait(2))
-            concurrent = executor.submit(service.finalize_daily, self.supervisor, "1", DAY).result(timeout=2)
+            concurrent = executor.submit(
+                service.finalize_daily, self.supervisor, "1", DAY
+            ).result(timeout=2)
             self.assertEqual(concurrent.status, dto.SummaryStatus.PROCESSING)
             self.assertEqual(len(self.repo.snapshot().summaries), 1)
             release.set()
@@ -148,27 +267,50 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(completed.id, concurrent.id)
         self.assertEqual(completed.status, dto.SummaryStatus.COMPLETED)
 
-    def test_wait_cutoff_allows_accepted_late_analysis_and_zero_timeout_partial(self) -> None:
+    def test_wait_cutoff_allows_accepted_late_analysis_and_zero_timeout_partial(
+        self,
+    ) -> None:
         calls: list[tuple[str, date, datetime, float]] = []
         repo = self.repo
+
         class LateWaiter:
-            def wait_for_day(self, manager_id: str, value: date, cutoff: datetime, timeout: float) -> bool:
+            def wait_for_day(
+                self, manager_id: str, value: date, cutoff: datetime, timeout: float
+            ) -> bool:
                 calls.append((manager_id, value, cutoff, timeout))
                 save_teaching_analysis(repo, "91", "1")
                 return True
-        service = SummaryService(self.repo, self.policy, self.work, self.clock, self.reports, LateWaiter())
+
+        service = SummaryService(
+            self.repo, self.policy, self.work, self.clock, self.reports, LateWaiter()
+        )
         result = service.finalize_daily(self.supervisor, "1", DAY)
         assert result.daily_summary is not None
         self.assertEqual(result.daily_summary.reviewed_dialogs, 1)
         self.assertEqual(calls[0][:3], ("1", DAY, DEMO_NOW))
         self.assertLessEqual(calls[0][3], 1)
-        self.assertEqual({s.analysis_id for s in self.repo.snapshot().summary_sources.values()}, {"1"})
+        self.assertEqual(
+            {s.analysis_id for s in self.repo.snapshot().summary_sources.values()},
+            {"1"},
+        )
+
         class TimeoutWaiter:
-            def wait_for_day(self, manager_id: str, value: date, cutoff: datetime, timeout: float) -> bool:
+            def wait_for_day(
+                self, manager_id: str, value: date, cutoff: datetime, timeout: float
+            ) -> bool:
                 calls.append((manager_id, value, cutoff, timeout))
                 return False
+
         self.work.close(self.supervisor, "103")
-        service = SummaryService(self.repo, self.policy, self.work, self.clock, self.reports, TimeoutWaiter(), wait_timeout=0)
+        service = SummaryService(
+            self.repo,
+            self.policy,
+            self.work,
+            self.clock,
+            self.reports,
+            TimeoutWaiter(),
+            wait_timeout=0,
+        )
         partial = service.finalize_daily(self.supervisor, "3", date(2026, 11, 29))
         assert partial.daily_summary is not None
         self.assertEqual(partial.status, dto.SummaryStatus.COMPLETED)
@@ -179,18 +321,31 @@ class SummaryTests(unittest.TestCase):
     def test_failed_retry_same_id_cutoff_safe_error_and_completed_reuse(self) -> None:
         self.work.close(self.supervisor, "103")
         calls: list[datetime] = []
-        def builder(record: SummaryRecord, snap: RepositorySnapshot, now: datetime) -> dto.DailySummary:
+
+        def builder(
+            record: SummaryRecord, snap: RepositorySnapshot, now: datetime
+        ) -> dto.DailySummary:
             calls.append(record.created_at)
             if len(calls) == 1:
                 raise RuntimeError("secret provider transcript must not escape")
             assert record.manager_id is not None
             return dto.DailySummary(
-                id=record.id, manager_id=record.manager_id, work_date=date(2026, 11, 29),
-                period_start=record.period_start, period_end=record.period_end, completed_at=now,
-                coverage=dto.Coverage.COMPLETE, reviewed_dialogs=0, unreviewed_dialogs=0,
-                dialogues_with_findings=0, missed_criteria=[],
+                id=record.id,
+                manager_id=record.manager_id,
+                work_date=date(2026, 11, 29),
+                period_start=record.period_start,
+                period_end=record.period_end,
+                completed_at=now,
+                coverage=dto.Coverage.COMPLETE,
+                reviewed_dialogs=0,
+                unreviewed_dialogs=0,
+                dialogues_with_findings=0,
+                missed_criteria=[],
             )
-        service = SummaryService(self.repo, self.policy, self.work, self.clock, self.reports, builder=builder)
+
+        service = SummaryService(
+            self.repo, self.policy, self.work, self.clock, self.reports, builder=builder
+        )
         first = service.finalize_daily(self.supervisor, "3", date(2026, 11, 29))
         self.assertEqual(first.status, dto.SummaryStatus.FAILED)
         self.assertNotIn("secret", first.model_dump_json())
@@ -202,7 +357,9 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(retry.id, first.id)
         self.assertEqual(retry.status, dto.SummaryStatus.COMPLETED)
         self.assertEqual(calls, [DEMO_NOW, DEMO_NOW])
-        self.assertEqual(service.finalize_daily(self.supervisor, "3", date(2026, 11, 29)), retry)
+        self.assertEqual(
+            service.finalize_daily(self.supervisor, "3", date(2026, 11, 29)), retry
+        )
         self.assertEqual(len(calls), 2)
 
     def test_weekly_closed_calendar_exact_sources_and_frozen_content(self) -> None:
@@ -223,8 +380,13 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result.weekly_summary.analysis_ids, ["1"])
         self.assertEqual(result.weekly_summary.coverage, dto.Coverage.PARTIAL)
         self.assertEqual(result.weekly_summary.overview.sales.applications.value, 3)
-        self.assertEqual({s.analysis_id for s in self.repo.snapshot().summary_sources.values()}, {"1"})
-        self.assertEqual(self.service.finalize_weekly(self.supervisor, "1", monday), result)
+        self.assertEqual(
+            {s.analysis_id for s in self.repo.snapshot().summary_sources.values()},
+            {"1"},
+        )
+        self.assertEqual(
+            self.service.finalize_weekly(self.supervisor, "1", monday), result
+        )
         with self.assertRaises(AppError) as caught:
             self.service.finalize_weekly(self.limited, "2", monday)
         self.assertEqual(caught.exception.status, 404)
