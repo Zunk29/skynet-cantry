@@ -1,11 +1,13 @@
 # Environment and local secrets
 .env
+.docker.env
 .env.*
 !.env.example
 !.env.*.example
 
 # Python environments and caches
 .venv/
+.venv-*/
 venv/
 __pycache__/
 *.py[cod]
@@ -28,6 +30,17 @@ coverage/
 
 # Local logs and temporary files
 .local/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.pem
+*.key
+.~lock.*#
 *.log
 *.tmp
 *.swp

@@ -109,6 +109,12 @@ class Unclear(Contract):
     evidence_ids: list[ReplyId]
 
 
+class ContractTermination(Contract):
+    status: Literal["contract_termination"]
+    termination_state: Literal["requested", "completed_reported"]
+    evidence_ids: Evidence
+
+
 class OffTopicSegment(Contract):
     category: Literal["small_talk", "interruption", "unrelated_topic"]
     summary: Text
@@ -118,13 +124,28 @@ class OffTopicSegment(Contract):
 class RoutingDecision(Contract):
     off_topic_segments: list[OffTopicSegment]
     decision: Annotated[
-        Submitted | NotSubmitted | Unclear, Field(discriminator="status")
+        Submitted | NotSubmitted | ContractTermination | Unclear,
+        Field(discriminator="status"),
     ]
 
     @model_validator(mode="after")
     def check_evidence(self, info: ValidationInfo) -> Self:
         index = reply_index(info)
         validate_refs(self.decision.evidence_ids, index)
+        source_category = (info.context or {}).get("source_category")
+        if not isinstance(self.decision, Unclear) and source_category is not None:
+            actual = (
+                "green"
+                if isinstance(self.decision, Submitted)
+                else "red"
+                if isinstance(self.decision, ContractTermination)
+                or getattr(self.decision, "outcome", None) == "declined"
+                else "gray"
+            )
+            if actual != source_category:
+                raise ValueError(
+                    "Routing outcome conflicts with the supplied category; use unclear rather than overwrite source"
+                )
         order = {reply_id: position for position, reply_id in enumerate(index)}
         seen: set[str] = set()
         for segment in self.off_topic_segments:
@@ -137,6 +158,18 @@ class RoutingDecision(Contract):
             seen.update(segment.reply_ids)
         if seen.intersection(self.decision.evidence_ids):
             raise ValueError("Off-topic replies cannot support the application outcome")
+        if isinstance(self.decision, ContractTermination):
+            required_role = (
+                "manager"
+                if self.decision.termination_state == "completed_reported"
+                else "visitor"
+            )
+            if not any(
+                index[ref].role == required_role for ref in self.decision.evidence_ids
+            ):
+                raise ValueError(
+                    "Termination must cite the speaker supporting its state"
+                )
         if isinstance(self.decision, Submitted):
             manager_replies = [
                 index[ref]
@@ -215,6 +248,50 @@ class ChecklistItem(Contract):
         return self
 
 
+def validate_checklist(items, completed_count, info):
+    index = reply_index(info)
+    config = (info.context or {}).get("checklist_config")
+    if not isinstance(config, ChecklistConfig):
+        raise ValueError("Pass the checklist snapshot as validation context")
+    expected = {item.id for item in config.criteria}
+    actual = {item.id for item in items}
+    if expected != actual or len(actual) != len(items):
+        raise ValueError(
+            f"Checklist IDs must appear exactly once; missing={sorted(expected - actual)}, extra={sorted(actual - expected)}"
+        )
+    for item in items:
+        validate_refs(item.evidence_ids, index)
+    if completed_count is None:
+        if (info.context or {}).get("require_count"):
+            raise ValueError("Supply checklist_completed_count from the model")
+    elif completed_count != sum(item.status == "met" for item in items):
+        raise ValueError(
+            "checklist_completed_count must equal the number of met criteria"
+        )
+
+
+class ChecklistReview(Contract):
+    checklist: list[ChecklistItem]
+    checklist_completed_count: Annotated[int, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def check_result(self, info: ValidationInfo) -> Self:
+        validate_checklist(self.checklist, self.checklist_completed_count, info)
+        return self
+
+
+class ClientFeedback(Contract):
+    question_ids: Evidence
+    answer_ids: list[ReplyId]
+    answer_quote: Text | None
+
+
+class ClientProblem(Contract):
+    topic: Text
+    description: Text
+    visitor_ids: Evidence
+
+
 class Observation(Contract):
     text: Text
     evidence_ids: Evidence
@@ -287,7 +364,7 @@ class Barrier(Contract):
 
 
 class DecisionReason(Contract):
-    relation: Literal["deferral", "final_refusal", "not_explicit"]
+    relation: Literal["deferral", "final_refusal", "termination", "not_explicit"]
     claim: Text | None
     visitor_ids: list[ReplyId]
     decision_quote: Text | None
@@ -352,6 +429,9 @@ class NoApplicationReview(Contract):
     checklist: list[ChecklistItem]
     commitments: list[Commitment]
     recommendation: Observation | None
+    checklist_completed_count: Annotated[int, Field(ge=0)] | None = None
+    client_feedback: ClientFeedback | None = None
+    client_problems: list[ClientProblem] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_result(self, info: ValidationInfo) -> Self:
@@ -359,20 +439,47 @@ class NoApplicationReview(Contract):
         order = {reply_id: position for position, reply_id in enumerate(index)}
         routing = (info.context or {}).get("routing")
         if not isinstance(routing, RoutingDecision) or not isinstance(
-            routing.decision, NotSubmitted
+            routing.decision, (NotSubmitted, ContractTermination)
         ):
             raise ValueError(
-                "Pass a validated not_submitted routing decision as context"
+                "Pass a validated not_submitted or termination routing decision as context"
             )
-        config = (info.context or {}).get("checklist_config")
-        if not isinstance(config, ChecklistConfig):
-            raise ValueError("Pass the checklist snapshot as validation context")
-        expected = {item.id for item in config.criteria}
-        actual = {item.id for item in self.checklist}
-        if expected != actual or len(actual) != len(self.checklist):
+        validate_checklist(self.checklist, self.checklist_completed_count, info)
+        if (info.context or {}).get("require_count") and not {
+            "client_feedback",
+            "client_problems",
+        } <= self.model_fields_set:
             raise ValueError(
-                f"Checklist IDs must appear exactly once; missing={sorted(expected - actual)}, extra={sorted(actual - expected)}"
+                "Supply client_feedback and client_problems explicitly, using null or [] when absent"
             )
+        for problem in self.client_problems:
+            validate_refs(problem.visitor_ids, index)
+            if any(index[ref].role != "visitor" for ref in problem.visitor_ids):
+                raise ValueError("Client problems require visitor evidence")
+        feedback = self.client_feedback
+        if feedback is not None:
+            validate_refs(feedback.question_ids + feedback.answer_ids, index)
+            if any(
+                index[ref].role != "manager" for ref in feedback.question_ids
+            ) or any(index[ref].role != "visitor" for ref in feedback.answer_ids):
+                raise ValueError(
+                    "Feedback requires a manager question and visitor answer"
+                )
+            if bool(feedback.answer_ids) != (feedback.answer_quote is not None):
+                raise ValueError(
+                    "Feedback quote is required exactly when an answer exists"
+                )
+            if feedback.answer_quote is not None and not any(
+                feedback.answer_quote in index[ref].text for ref in feedback.answer_ids
+            ):
+                raise ValueError(
+                    "Feedback quote must be copied verbatim from the answer"
+                )
+            if any(
+                order[ref] <= max(order[q] for q in feedback.question_ids)
+                for ref in feedback.answer_ids
+            ):
+                raise ValueError("Feedback answer must follow the feedback question")
         for entry in [
             *self.needs,
             *self.offers,
@@ -401,8 +508,14 @@ class NoApplicationReview(Contract):
             compatible = {
                 "deferral": {"considering", "agreed_not_submitted", "technical_check"},
                 "final_refusal": {"declined"},
+                "termination": {"contract_termination"},
             }
-            if routing.decision.outcome not in compatible[reason.relation]:
+            outcome = (
+                routing.decision.outcome
+                if isinstance(routing.decision, NotSubmitted)
+                else "contract_termination"
+            )
+            if outcome not in compatible[reason.relation]:
                 raise ValueError(
                     "Decision reason conflicts with the locked routing outcome"
                 )
@@ -427,6 +540,19 @@ class NoApplicationReview(Contract):
             )
         for question in self.questions:
             validate_refs(question.question_ids + question.answer_ids, index)
+            if not (info.context or {}).get("legacy") and (
+                any(index[ref].role != "visitor" for ref in question.question_ids)
+                or any(index[ref].role != "manager" for ref in question.answer_ids)
+            ):
+                raise ValueError(
+                    "Question references must be visitor questions and manager answers"
+                )
+            if (
+                not (info.context or {}).get("legacy")
+                and question.status == "unanswered"
+                and question.answer_ids
+            ):
+                raise ValueError("Unanswered questions cannot have answer references")
             if (
                 question.status in {"answered", "partial", "promised"}
                 and not question.answer_ids
@@ -514,7 +640,7 @@ def collect_evidence_ids(node: dict | list) -> set[str]:
 class VisitResultEnvelope(Contract):
     """Transferable v4 result with enough source context for downstream validation."""
 
-    schema_version: Literal["skynet.visit-result.v4"]
+    schema_version: Literal["skynet.visit-result.v4", "skynet.visit-result.v5"]
     visit_id: Text
     shift_id: Text
     transcript_id: Text
@@ -524,6 +650,7 @@ class VisitResultEnvelope(Contract):
     transcript: Transcript
     routing: RoutingDecision | None
     review: NoApplicationReview | None
+    checklist_review: ChecklistReview | None = None
     status: Literal["reviewed", "awaiting_crm_verification", "needs_review"]
     coverage_verification: Literal["not_verified"]
     tariff_verification: Literal["not_verified"]
@@ -531,13 +658,31 @@ class VisitResultEnvelope(Contract):
     @model_validator(mode="after")
     def check_flow(self) -> Self:
         decision = self.routing.decision if self.routing is not None else None
-        if self.review is not None and not isinstance(decision, NotSubmitted):
+        if self.review is not None and not isinstance(
+            decision, (NotSubmitted, ContractTermination)
+        ):
             raise ValueError("Only a visit without an application can carry a review")
+        if self.checklist_review is not None and not isinstance(decision, Submitted):
+            raise ValueError("Checklist-only analysis is reserved for submitted visits")
         expected = "needs_review"
-        if isinstance(decision, Submitted):
+        if (
+            isinstance(decision, Submitted)
+            and self.schema_version == "skynet.visit-result.v4"
+        ):
             expected = "awaiting_crm_verification"
-        elif self.review is not None and self.review.routing_conflict is None:
+        elif (
+            isinstance(decision, Submitted)
+            and self.checklist_review is not None
+            or self.review is not None
+            and self.review.routing_conflict is None
+        ):
             expected = "reviewed"
+        if (
+            self.schema_version == "skynet.visit-result.v5"
+            and self.review is not None
+            and self.review.checklist_completed_count is None
+        ):
+            raise ValueError("v5 review requires checklist_completed_count")
         if self.status != expected:
             raise ValueError(f"Status conflicts with visit result; expected {expected}")
         return self
@@ -546,7 +691,12 @@ class VisitResultEnvelope(Contract):
     def from_payload(cls, data: dict) -> Self:
         transcript = Transcript.model_validate(data.get("transcript"))
         config = ChecklistConfig.model_validate(data.get("checklist_config"))
-        context = {"transcript": transcript, "checklist_config": config}
+        context = {
+            "transcript": transcript,
+            "checklist_config": config,
+            "legacy": data.get("schema_version") == "skynet.visit-result.v4",
+            "require_count": data.get("schema_version") == "skynet.visit-result.v5",
+        }
         raw_routing = data.get("routing")
         if raw_routing is not None:
             context["routing"] = RoutingDecision.model_validate(

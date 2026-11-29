@@ -10,6 +10,8 @@ from pydantic import BaseModel, ValidationError
 from .contracts import (
     ChecklistConfig,
     ChecklistRegistry,
+    ChecklistReview,
+    ContractTermination,
     ExtractedReview,
     NotSubmitted,
     RoutingDecision,
@@ -127,6 +129,7 @@ def analyze_txt(
     config_path: str | Path = DEFAULT_CONFIG,
     checklist_version: str | None = None,
     transport: ModelTransport | None = None,
+    category: Literal["green", "gray", "red"] | None = None,
 ) -> dict[str, Any]:
     """Return one JSON-compatible result. Malformed TXT is rejected before inference."""
     path = Path(path)
@@ -134,6 +137,8 @@ def analyze_txt(
         raise ValueError("На входе ожидается файл .txt в кодировке UTF-8")
     if source_coverage not in COVERAGE:
         raise ValueError("Полнота записи должна быть complete, excerpt или unknown")
+    if category is not None and category not in {"green", "gray", "red"}:
+        raise ValueError("Категория должна быть green, gray или red")
     original = path.read_bytes()
     transcript = parse_consultation(original.decode("utf-8-sig"))
     config = load_checklist(config_path, checklist_version)
@@ -142,7 +147,14 @@ def analyze_txt(
         "transcript": transcript.model_dump(mode="json"),
         "source_coverage": source_coverage,
     }
-    context = {"transcript": transcript, "checklist_config": config}
+    if category is not None:
+        data["source_category"] = category
+    context = {
+        "transcript": transcript,
+        "checklist_config": config,
+        "require_count": True,
+        "source_category": category,
+    }
     route_parts = (
         ("route", "route_rules")
         if source_coverage == "complete"
@@ -154,11 +166,20 @@ def analyze_txt(
     audit = {"route": route_audit}
     review = None
     review_payload = None
+    checklist_review = None
     decision = route.decision if route else None
-    if isinstance(decision, NotSubmitted):
+    if isinstance(decision, Submitted):
+        checklist_review, audit["checklist"] = _stage(
+            transport,
+            ChecklistReview,
+            load_prompt("checklist"),
+            {**data, "checklist_config": config.model_dump(mode="json")},
+            context,
+        )
+    elif isinstance(decision, (NotSubmitted, ContractTermination)):
         instructions = (
             load_prompt("review", "review_rules")
-            + f"\n\nЗафиксированный исход: {decision.outcome}."
+            + f"\n\nЗафиксированный исход: {getattr(decision, 'outcome', decision.status)}."
         )
         review, audit["review"] = _stage(
             transport,
@@ -186,13 +207,16 @@ def analyze_txt(
         if excluded_positions:
             audit["provider_positions_excluded"] = excluded_positions
     status = "needs_review"
-    if isinstance(decision, Submitted):
-        status = "awaiting_crm_verification"
-    elif review is not None and review.routing_conflict is None:
+    if (
+        isinstance(decision, Submitted)
+        and checklist_review is not None
+        or review is not None
+        and review.routing_conflict is None
+    ):
         status = "reviewed"
     card = VisitResultEnvelope.from_payload(
         {
-            "schema_version": "skynet.visit-result.v4",
+            "schema_version": "skynet.visit-result.v5",
             "visit_id": visit_id or path.stem,
             "shift_id": shift_id or "local",
             "transcript_id": sha256(original).hexdigest(),
@@ -202,6 +226,9 @@ def analyze_txt(
             "transcript": data["transcript"],
             "routing": route.model_dump(mode="json") if route else None,
             "review": review_payload,
+            "checklist_review": checklist_review.model_dump(mode="json")
+            if checklist_review
+            else None,
             "status": status,
             "coverage_verification": "not_verified",
             "tariff_verification": "not_verified",
@@ -219,7 +246,11 @@ def analyze_txt(
     display, flags = project_checklist(card, source_coverage)
     return TxtAnalysis.from_payload(
         {
-            "schema_version": "skynet.txt-analysis.v1",
+            "schema_version": "skynet.txt-analysis.v2",
+            "category": category,
+            "checklist_completed_count": (
+                card["checklist_review"] or card["review"] or {}
+            ).get("checklist_completed_count"),
             "source_coverage": source_coverage,
             "visit_facts": visit_facts(card),
             "result": card,

@@ -1,0 +1,7 @@
+provider;region;source_ids;address_check_observed;callback_or_appointment_observed;payment_position;public_office_or_call_cohort_rate;access_limitation;checked_date
+SkyNet;SPb;S01/S02/S03/S04/S05/S06;yes;callback and scheduling described;Separate payment process;not found;No real application submitted;2026-11-27
+Dom.ru Interzet;SPb;S17;yes;SMS and engineer scheduling described;Online payment before visit described;not found;Public instructions only;2026-11-27
+Beeline;SPb;S18/S19;yes;20-minute callback promise in specified hours;Advance balance and billing from connection described;not found;Promise not measured performance;2026-11-27
+MTS;SPb;S20;indexed content;engineer with agreement in index;not established for complete journey;not found;Full web open returned 401;2026-11-27
+Etelecom;SPb;S21;indexed content;manager callback hours in index;not established;not found;Dynamic page partially extracted;2026-11-27
+Rostelecom;SPb;S22;application for subsequent serviceability check;callback after serviceability check;not established;not found on reviewed page;Web tool CAPTCHA then local HTTPS page read;2026-11-27

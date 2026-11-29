@@ -1,0 +1,91 @@
+name: skynet
+
+x-app: &app
+  image: skynet-app:local
+  build:
+    context: .
+    target: app
+  env_file:
+    - .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://skynet:${POSTGRES_PASSWORD:?Run scripts/start_docker.ps1 first}@db:5432/skynet
+  init: true
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: skynet
+      POSTGRES_USER: skynet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/start_docker.ps1 first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U skynet -d skynet']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  db-init:
+    <<: *app
+    command: [python, scripts/init_database.py]
+    restart: 'no'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  viewer:
+    <<: *app
+    ports:
+      - '127.0.0.1:8766:8766'
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8766/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+
+  stt:
+    image: skynet-stt:local
+    build:
+      context: .
+      target: stt
+    env_file:
+      - .env
+    environment:
+      PYANNOTE_METRICS_ENABLED: '0'
+    ports:
+      - '127.0.0.1:9000:9000'
+    gpus: all
+    volumes:
+      - model-cache:/home/skynet/.cache
+      - ./.local:/app/.local
+    shm_size: 1gb
+    init: true
+    restart: 'on-failure:3'
+    healthcheck:
+      test: [CMD, python, -c, "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:9000/health'); t=os.getenv('SKYNET_STT_TOKEN'); r.add_header('Authorization', 'Bearer '+t) if t else None; urllib.request.urlopen(r,timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      start_period: 30m
+      retries: 3
+
+  worker:
+    <<: *app
+    command: [skynet-audio, process]
+    network_mode: service:stt
+    volumes:
+      - ./.local:/app/.local
+    depends_on:
+      stt:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
+  model-cache:

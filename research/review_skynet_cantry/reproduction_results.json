@@ -1,0 +1,30 @@
+{
+  "unlabelled_input": {
+    "accepted": false,
+    "error": "Строка 1: ожидается 'Менеджер: реплика' или 'Клиент: реплика'"
+  },
+  "submitted_visit": {
+    "model_calls": 1,
+    "review": null,
+    "status": "awaiting_crm_verification",
+    "checklist_rows": 0
+  },
+  "termination_outcome_supported": false,
+  "wrong_question_roles_accepted": {
+    "topic": "Wrong speakers",
+    "question_ids": [
+      "R001"
+    ],
+    "answer_ids": [
+      "R002"
+    ],
+    "status": "answered"
+  },
+  "review_warning_hidden": {
+    "status": "needs_review",
+    "requires_review": true,
+    "viewer_error_condition": false,
+    "dispute_audit_status": "keep_route_manual_review"
+  },
+  "saved_examples_unverified_missed_rows": 7
+}

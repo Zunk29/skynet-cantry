@@ -1,0 +1,522 @@
+"""Audio boundaries, durable jobs and the STT wire contract without ML downloads."""
+
+import json
+import struct
+import tempfile
+import threading
+import types
+import unittest
+import wave
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import httpx
+
+from skynet_audio.capture import FRAME_BYTES, Recorder, phrase_in
+from skynet_audio.cli import main
+from skynet_audio.config import AudioConfig, load_config
+from skynet_audio.server import make_handler, speaker_segments, wav_duration
+from skynet_audio.storage import process_lock, read_json, recover_recordings, write_json
+from skynet_audio.stt import Transcription, enroll, identify, transcribe
+from skynet_audio.worker import export_transcript, process_visit, run_once
+
+
+def result(*, duration=30.0, second=True, model="test-voice-v1"):
+    segments = [
+        {
+            "start": 0.1,
+            "end": 12.0,
+            "speaker": "SPEAKER_00",
+            "text": "Добрый день. Чем могу помочь?",
+        }
+    ]
+    embeddings = {"SPEAKER_00": [1.0, 0.0, 0.0]}
+    if second:
+        segments.append(
+            {
+                "start": 15.0,
+                "end": 29.0,
+                "speaker": "SPEAKER_01",
+                "text": "Спасибо, до свидания.",
+            }
+        )
+        embeddings["SPEAKER_01"] = [0.0, 1.0, 0.0]
+    return Transcription(
+        language="ru",
+        duration=duration,
+        model="fake-asr",
+        embedding_model=model,
+        segments=segments,
+        embeddings=embeddings,
+    )
+
+
+def wav_file(path, seconds=1):
+    with wave.open(str(path), "wb") as audio:
+        audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        audio.writeframes(b"\0\0" * (16000 * seconds))
+
+
+class AudioTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.config = AudioConfig(
+            data_dir=str(self.root),
+            pre_roll_seconds=0.1,
+            closing_silence_seconds=0.1,
+            silence_timeout_seconds=0.5,
+            max_duration_seconds=2.0,
+        )
+        self.recorder = Recorder(self.config, on_event=lambda message: None)
+        self.addCleanup(lambda: self.recorder.finish("test_cleanup"))
+
+    def feed(self, *, text="", final=False, speech=False, value=0):
+        pcm = struct.pack("<h", value) * (FRAME_BYTES // 2)
+        self.recorder.feed(pcm, text=text, final=final, speech=speech)
+
+    def start(self):
+        self.feed(text="Добрый день", speech=True)
+
+    def visit(self):
+        self.start()
+        folder = self.recorder.finish("farewell")
+        wav_file(folder / "audio.wav", seconds=30)
+        return folder
+
+    def register_manager(self):
+        enroll(self.root, result(second=False), "manager-1", "Менеджер", "manager")
+
+    def test_phrase_matches_words_and_normalizes(self):
+        self.assertEqual(phrase_in("ДОБРЫЙ, ДЕНЬ!", ["добрый день"]), "добрый день")
+        self.assertIsNone(phrase_in("предобрый день", ["добрый день"]))
+        self.assertIsNone(phrase_in("день добрый", ["добрый день"]))
+
+    def test_preroll_contains_trigger_frame_once(self):
+        for value in range(1, 7):
+            self.feed(value=value)
+        self.feed(text="добрый день", speech=True, value=7)
+        self.feed(value=8)
+        folder = self.recorder.finish("manual")
+        with wave.open(str(folder / "audio.wav"), "rb") as audio:
+            values = struct.unpack(
+                "<" + "h" * audio.getnframes(), audio.readframes(audio.getnframes())
+            )
+        self.assertEqual(
+            [values[i] for i in range(0, len(values), 320)], [3, 4, 5, 6, 7, 8]
+        )
+
+    def test_repeated_greetings_do_not_split(self):
+        self.start()
+        for _ in range(10):
+            self.feed(text="добрый день", speech=True)
+        self.assertEqual(self.recorder.state, "recording")
+        self.assertEqual(len(list((self.root / "visits").iterdir())), 1)
+
+    def test_partial_farewell_cannot_close(self):
+        self.start()
+        self.feed(text="до свидания", final=False, speech=True)
+        for _ in range(8):
+            self.feed()
+        self.assertEqual(self.recorder.state, "recording")
+
+    def test_final_farewell_waits_for_silence(self):
+        self.start()
+        self.feed(text="до свидания", final=True, speech=True)
+        for _ in range(8):
+            self.feed()
+        self.assertEqual(self.recorder.state, "waiting")
+        capture = read_json(self.recorder.completed[0] / "capture.json")
+        self.assertEqual(capture["end_reason"], "farewell")
+
+    def test_continuation_cancels_farewell(self):
+        self.start()
+        self.feed(text="до свидания", final=True, speech=True)
+        self.feed(text="подождите еще вопрос", final=True, speech=True)
+        for _ in range(8):
+            self.feed()
+        self.assertEqual(self.recorder.state, "recording")
+
+    def test_farewell_followed_by_question_does_not_close(self):
+        self.start()
+        self.feed(text="до свидания подождите еще вопрос", final=True, speech=True)
+        for _ in range(8):
+            self.feed()
+        self.assertEqual(self.recorder.state, "recording")
+
+    def test_second_farewell_kept_in_same_file(self):
+        self.start()
+        self.feed(text="до свидания", final=True, speech=True)
+        self.feed(text="до свидания", final=True, speech=True)
+        for _ in range(8):
+            self.feed()
+        self.assertEqual(len(self.recorder.completed), 1)
+
+    def test_silence_timeout_is_reviewable(self):
+        self.start()
+        for _ in range(30):
+            self.feed()
+        capture = read_json(self.recorder.completed[0] / "capture.json")
+        self.assertIn("silence_timeout", capture["quality_flags"])
+
+    def test_duration_limit_with_continuous_speech(self):
+        self.start()
+        for _ in range(110):
+            self.feed(speech=True)
+        capture = read_json(self.recorder.completed[0] / "capture.json")
+        self.assertEqual(capture["end_reason"], "max_duration")
+
+    def test_gap_persisted_before_close(self):
+        self.start()
+        self.recorder.flag_gap()
+        self.assertIn(
+            "audio_gap",
+            read_json(self.recorder.folder / "capture.json")["quality_flags"],
+        )
+
+    def test_disconnected_microphone_closes_active_recording(self):
+        from skynet_audio.runtime import listen
+
+        class Stream:
+            active = False
+
+            def __init__(self, **kwargs):
+                self.callback = kwargs["callback"]
+
+            def __enter__(self):
+                self.callback(b"\0" * FRAME_BYTES, 320, None, False)
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        fake_sd = types.SimpleNamespace(
+            check_input_settings=lambda **kwargs: None, RawInputStream=Stream
+        )
+        detector = Mock()
+        detector.feed.return_value = {
+            "speech": True,
+            "text": "добрый день",
+            "final": False,
+        }
+        with (
+            patch.dict("sys.modules", {"sounddevice": fake_sd}),
+            patch("skynet_audio.runtime.Detector", return_value=detector),
+            patch("skynet_audio.runtime._keyboard"),
+            self.assertRaises(RuntimeError),
+        ):
+            listen(self.config, threading.Event())
+        folder = next((self.root / "visits").iterdir())
+        self.assertTrue((folder / "audio.wav").is_file())
+        self.assertIn(
+            "device_disconnected", read_json(folder / "capture.json")["quality_flags"]
+        )
+
+    def test_recording_recovery_repairs_header(self):
+        self.start()
+        self.feed(value=100)
+        folder = self.recorder.folder
+        # Simulate process death without allowing Wave_write to fix its header.
+        self.recorder.handle.flush()
+        self.recorder.writer._file = None
+        self.recorder.handle.close()
+        self.recorder.writer = self.recorder.handle = None
+        self.recorder.state = "waiting"
+        self.assertEqual(recover_recordings(self.root), 1)
+        with wave.open(str(folder / "audio.wav"), "rb") as audio:
+            self.assertEqual(audio.getnframes(), 640)
+        self.assertEqual(
+            read_json(folder / "capture.json")["end_reason"], "interrupted"
+        )
+        self.assertEqual(recover_recordings(self.root), 0)
+
+    def test_recovery_after_rename_before_metadata(self):
+        folder = self.visit()
+        capture = read_json(folder / "capture.json")
+        capture["status"] = "recording"
+        write_json(folder / "capture.json", capture)
+        recover_recordings(self.root)
+        self.assertEqual(read_json(folder / "capture.json")["status"], "ready")
+
+    def test_lock_prevents_second_worker(self):
+        with (
+            process_lock(self.root / "worker.lock"),
+            self.assertRaises(RuntimeError),
+            process_lock(self.root / "worker.lock"),
+        ):
+            self.fail("Second worker acquired lock")
+
+    def test_config_resolves_relative_paths(self):
+        path = self.root / "config.json"
+        path.write_text('{"data_dir": "data"}')
+        self.assertEqual(
+            load_config(path).data_dir, str((self.root / "data").resolve())
+        )
+
+    def test_config_rejects_invalid_timers(self):
+        with self.assertRaises(ValueError):
+            AudioConfig(closing_silence_seconds=90.0)
+
+    def test_enrollment_matches_manager_and_other_is_visitor(self):
+        self.register_manager()
+        identities = identify(self.root, result(), self.config)
+        self.assertEqual(identities["SPEAKER_00"]["person_id"], "manager-1")
+        self.assertEqual(identities["SPEAKER_01"]["role"], "visitor")
+
+    def test_embedding_model_change_does_not_match_old_profiles(self):
+        self.register_manager()
+        identities = identify(self.root, result(model="another-model"), self.config)
+        self.assertTrue(all(i["role"] == "unknown" for i in identities.values()))
+
+    def test_duplicate_enrollment_requires_replace(self):
+        self.register_manager()
+        with self.assertRaises(ValueError):
+            self.register_manager()
+
+    def test_multi_voice_enrollment_rejected(self):
+        with self.assertRaises(ValueError):
+            enroll(self.root, result(), "x", "X", "manager")
+
+    def test_ambiguous_profiles_not_assigned(self):
+        self.register_manager()
+        enroll(self.root, result(second=False), "manager-2", "Другой", "manager")
+        self.assertEqual(
+            identify(self.root, result(), self.config)["SPEAKER_00"]["role"], "unknown"
+        )
+
+    def test_two_local_voices_cannot_share_one_identity(self):
+        self.register_manager()
+        transcription = result()
+        transcription.embeddings["SPEAKER_01"] = [1.0, 0.0, 0.0]
+        identities = identify(self.root, transcription, self.config)
+        self.assertTrue(all(i["person_id"] is None for i in identities.values()))
+
+    def test_worker_calls_existing_analysis_with_unknown_coverage(self):
+        self.register_manager()
+        folder = self.visit()
+        analyze = Mock(return_value={"result": {"status": "reviewed"}})
+        process_visit(
+            folder, self.config, stt_call=lambda *_: result(), analyze=analyze
+        )
+        self.assertEqual(read_json(folder / "job.json")["status"], "done")
+        self.assertEqual(analyze.call_args.kwargs["source_coverage"], "unknown")
+        self.assertIn(
+            "МЕНЕДЖЕР", (folder / "transcript.txt").read_text(encoding="utf-8")
+        )
+
+    def test_unknown_roles_block_llm_but_keep_transcript(self):
+        folder = self.visit()
+        analyze = Mock()
+        process_visit(
+            folder, self.config, stt_call=lambda *_: result(), analyze=analyze
+        )
+        analyze.assert_not_called()
+        self.assertTrue((folder / "transcript.txt").exists())
+        self.assertIn("uncertain_roles", read_json(folder / "job.json")["flags"])
+
+    def test_interrupted_visit_blocks_llm(self):
+        self.register_manager()
+        self.start()
+        folder = self.recorder.finish("interrupted")
+        wav_file(folder / "audio.wav", seconds=30)
+        analyze = Mock()
+        process_visit(
+            folder, self.config, stt_call=lambda *_: result(), analyze=analyze
+        )
+        analyze.assert_not_called()
+
+    def test_failed_llm_retries_without_repeating_stt(self):
+        self.register_manager()
+        folder = self.visit()
+        stt = Mock(return_value=result())
+        analyze = Mock(side_effect=RuntimeError("provider down"))
+        run_once(self.config, stt_call=stt, analyze=analyze)
+        job = read_json(folder / "job.json")
+        self.assertEqual(job["status"], "retry")
+        job["next_attempt_at"] = 0
+        write_json(folder / "job.json", job)
+        analyze.side_effect = None
+        analyze.return_value = {"result": {"status": "reviewed"}}
+        run_once(self.config, stt_call=stt, analyze=analyze)
+        self.assertEqual(stt.call_count, 1)
+
+    def test_transport_error_stays_in_analysis_audit(self):
+        self.register_manager()
+        folder = self.visit()
+        process_visit(
+            folder,
+            self.config,
+            stt_call=lambda *_: result(),
+            analyze=lambda *a, **k: {"result": {"status": "needs_review"}},
+        )
+        self.assertEqual(read_json(folder / "job.json")["status"], "needs_review")
+
+    def test_retry_budget_stops_requests(self):
+        folder = self.visit()
+        config = self.config.model_copy(update={"max_attempts": 1})
+        stt = Mock(side_effect=OSError("offline"))
+        run_once(config, stt_call=stt)
+        run_once(config, stt_call=stt)
+        self.assertEqual(stt.call_count, 1)
+        self.assertEqual(read_json(folder / "job.json")["status"], "failed")
+
+    def test_manual_review_is_terminal_for_worker(self):
+        folder = self.visit()
+        write_json(folder / "job.json", {"status": "reviewed"})
+        stt = Mock()
+        run_once(self.config, stt_call=stt)
+        stt.assert_not_called()
+
+    def test_explicit_retry_archives_previous_analysis(self):
+        folder = self.visit()
+        write_json(folder / "analysis.json", {"result": {"status": "needs_review"}})
+        path = self.root / "config.json"
+        path.write_text(json.dumps({"data_dir": str(self.root)}))
+        self.assertEqual(main(["--config", str(path), "retry", folder.name]), 0)
+        self.assertFalse((folder / "analysis.json").exists())
+        self.assertEqual(len(list(folder.glob("analysis.previous-*.json"))), 1)
+
+    def test_incorrect_stt_duration_not_cached(self):
+        folder = self.visit()
+        transcription = result().model_copy(update={"duration": 60.0})
+        with self.assertRaises(ValueError):
+            process_visit(folder, self.config, stt_call=lambda *_: transcription)
+        self.assertFalse((folder / "transcript.json").exists())
+
+    def test_stt_rejects_nonfinite_embedding_and_bad_time(self):
+        payload = result().model_dump()
+        payload["embeddings"]["SPEAKER_00"] = [float("nan"), 1]
+        with self.assertRaises(ValueError):
+            Transcription.model_validate(payload)
+        payload = result().model_dump()
+        payload["segments"][0]["end"] = 100
+        with self.assertRaises(ValueError):
+            Transcription.model_validate(payload)
+
+    def test_export_preserves_words_and_existing_parser_contract(self):
+        output = export_transcript(result(), {"SPEAKER_00": {"role": "manager"}})
+        self.assertIn("R001 | МЕНЕДЖЕР | @100-12000 | Добрый день.", output)
+        self.assertIn("R002 | НЕИЗВЕСТНО", output)
+
+    def test_word_speaker_change_splits_segment(self):
+        aligned = {
+            "segments": [
+                {
+                    "start": 0.0,
+                    "end": 3.0,
+                    "text": "Добрый день Спасибо",
+                    "words": [
+                        {"start": 0.0, "end": 1.0, "word": "Добрый", "speaker": "A"},
+                        {"start": 1.0, "end": 2.0, "word": "день", "speaker": "A"},
+                        {"start": 2.0, "end": 3.0, "word": "Спасибо", "speaker": "B"},
+                    ],
+                }
+            ]
+        }
+        segments, warnings = speaker_segments(aligned, 3)
+        self.assertEqual([s.speaker for s in segments], ["A", "B"])
+        self.assertEqual(segments[0].text, "Добрый день")
+        self.assertEqual(warnings, [])
+
+    def test_unaligned_words_preserve_original_text(self):
+        segments, warnings = speaker_segments(
+            {
+                "segments": [
+                    {
+                        "start": 0,
+                        "end": 1,
+                        "text": "500 рублей",
+                        "words": [{"word": "500"}],
+                    }
+                ]
+            },
+            1,
+        )
+        self.assertEqual(segments[0].text, "500 рублей")
+        self.assertIsNone(segments[0].speaker)
+        self.assertTrue(warnings)
+
+    def test_alignment_cannot_silently_drop_numbers(self):
+        segments, warnings = speaker_segments(
+            {
+                "segments": [
+                    {
+                        "start": 0,
+                        "end": 1,
+                        "text": "500 рублей",
+                        "words": [
+                            {"word": "рублей", "start": 0, "end": 1, "speaker": "A"},
+                        ],
+                    }
+                ]
+            },
+            1,
+        )
+        self.assertEqual(segments[0].text, "500 рублей")
+        self.assertTrue(warnings)
+
+    def test_api_accepts_actual_httpx_wav_upload(self):
+        from http.server import ThreadingHTTPServer
+
+        engine = Mock(model_name="fake", device="cpu")
+        engine.transcribe.return_value = result()
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", 0), make_handler(engine, "test-token")
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        path = self.root / "sample.wav"
+        wav_file(path)
+        config = self.config.model_copy(
+            update={"stt_url": f"http://127.0.0.1:{server.server_port}"}
+        )
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", {"SKYNET_STT_TOKEN": "test-token"}):
+            self.assertEqual(transcribe(path, config).language, "ru")
+        with httpx.Client(trust_env=False) as client:
+            self.assertEqual(client.get(config.stt_url + "/health").status_code, 401)
+            response = client.post(
+                config.stt_url + "/transcribe",
+                headers={"Authorization": "Bearer test-token"},
+                content=b"bad",
+            )
+            self.assertEqual(response.status_code, 413)
+
+    def test_wav_validation_detects_truncation(self):
+        path = self.root / "test.wav"
+        wav_file(path)
+        self.assertEqual(wav_duration(path), 1)
+        path.write_bytes(path.read_bytes()[:-10])
+        with self.assertRaises(ValueError):
+            wav_duration(path)
+
+    def test_visit_id_prevents_path_traversal(self):
+        path = self.root / "config.json"
+        path.write_text(json.dumps({"data_dir": str(self.root)}))
+        self.assertEqual(main(["--config", str(path), "retry", "../secret"]), 2)
+
+    def test_stt_checks_ffmpeg_before_downloading_models(self):
+        from skynet_audio.server import main as server_main
+
+        with patch("skynet_audio.server.shutil.which", return_value=None):
+            self.assertEqual(server_main([]), 2)
+
+    def test_detector_uses_relative_model_path_for_cyrillic_checkout(self):
+        import os
+
+        from skynet_audio.runtime import Detector
+
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as model_path:
+            config = self.config.model_copy(update={"vosk_model": model_path})
+            vosk = Mock()
+            with patch.dict("sys.modules", {"vosk": vosk, "webrtcvad": Mock()}):
+                Detector(config)
+            vosk.Model.assert_called_once_with(os.path.relpath(model_path))
+
+
+if __name__ == "__main__":
+    unittest.main()

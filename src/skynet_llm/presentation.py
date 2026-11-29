@@ -24,6 +24,7 @@ class VisitFacts(Contract):
     ]
     provider_evidence_ids: list[ReplyId]
     requires_review: bool
+    contract_termination_state: Literal["requested", "completed_reported"] | None = None
 
 
 FlagReason = Literal[
@@ -48,7 +49,9 @@ class DisplayItem(ChecklistItem):
 
 
 class TxtAnalysis(Contract):
-    schema_version: Literal["skynet.txt-analysis.v1"]
+    schema_version: Literal["skynet.txt-analysis.v1", "skynet.txt-analysis.v2"]
+    category: Literal["green", "gray", "red"] | None = None
+    checklist_completed_count: int | None = None
     source_coverage: Literal["complete", "excerpt", "unknown"]
     result: VisitResultEnvelope
     visit_facts: VisitFacts
@@ -62,6 +65,25 @@ class TxtAnalysis(Contract):
         normalized = card.model_dump(mode="json")
         view, flags = project_checklist(normalized, data["source_coverage"])
         validated = cls.model_validate({**data, "result": card})
+        if (validated.schema_version == "skynet.txt-analysis.v2") != (
+            card.schema_version == "skynet.visit-result.v5"
+        ):
+            raise ValueError(
+                "TXT and visit schema versions must match (v1/v4 or v2/v5)"
+            )
+        if validated.category is not None and card.routing is not None:
+            type(card.routing).model_validate(
+                card.routing.model_dump(mode="json"),
+                context={
+                    "transcript": card.transcript,
+                    "source_category": validated.category,
+                },
+            )
+        expected_count = (
+            normalized.get("checklist_review") or normalized["review"] or {}
+        ).get("checklist_completed_count")
+        if validated.checklist_completed_count != expected_count:
+            raise ValueError("Checklist count must match the validated model response")
         if validated.visit_facts.model_dump(mode="json") != visit_facts(normalized):
             raise ValueError("Visit facts must match the validated consultation")
         expected = [DisplayItem.model_validate(item) for item in view]
@@ -126,12 +148,15 @@ def visit_facts(card):
         provider_state=state,
         provider_evidence_ids=provider_refs,
         requires_review=card["status"] == "needs_review",
+        contract_termination_state=decision.get("termination_state"),
     ).model_dump(mode="json")
 
 
 def project_checklist(card, coverage):
     rows, flags = [], []
-    for item in (card["review"] or {}).get("checklist", []):
+    for item in (card.get("checklist_review") or card["review"] or {}).get(
+        "checklist", []
+    ):
         row = dict(item)
         if item["status"] == "missed":
             if card["status"] == "needs_review":

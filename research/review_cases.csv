@@ -1,0 +1,9 @@
+id;provider;author_label;displayed_date;event_date_if_explicit;source_id;primary_code;outcome_reported;application_channel;verified_against_operator;short_paraphrase
+R01;SkyNet SPb;Дмитрий Бессмертный;2025-05-05;;S23;EQUIPMENT_TERMS;customer cancellation;unknown;no;Оборудование и условия заказа разошлись
+R02;SkyNet SPb;Глеб;March 4 year not displayed;;S23;CONFIRMATION;order annulled;unknown;no;Аннулирование после пропущенного звонка
+R03;SkyNet SPb;Юлия Александрова;2025-12-11;;S23;APPOINTMENT;final outcome unknown;unknown;no;Ожидание и спор о переносах
+R04;SkyNet SPb;Rasul;August 10 year not displayed;;S23;CONFIRMATION;order annulled;unknown;no;Перенос затем отмена
+R05;SkyNet SPb;Иван;2026-10-03;;S26;SUCCESS_REPORTED;same-day activation reported;unknown;no;Подключение в день заявки
+R06;Rostelecom;MR.Maro;2025-10-23;2025-09-29;S24;SERVICEABILITY;customer cancellation;unknown;no;Нет сети по адресу
+R07;Dom.ru;Айрат Ю.;June 28 year implicit in event text;2026-06-28;S25;APPOINTMENT;intent to choose competitor;unknown;no;Несостоявшийся визит
+R08;Dom.ru;Рамиль;August 5 year not displayed;;S25;PAID_NOT_CONNECTED;paid but no visit;unknown;no;Предоплата без состоявшегося визита

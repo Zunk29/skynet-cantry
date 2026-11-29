@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!pyproject.toml
+!audio-config.json
+!src/
+!src/**
+!scripts/
+!scripts/init_database.py
+!scripts/download_vosk.py
+!examples/
+!examples/**
+**/__pycache__/
+**/*.pyc

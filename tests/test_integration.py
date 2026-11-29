@@ -46,6 +46,9 @@ def routing(status, ids, **fields):
 
 def consultation_review():
     return {
+        "checklist_completed_count": 0,
+        "client_feedback": None,
+        "client_problems": [],
         "conversation_quality": "usable",
         "decision_reason": {
             "relation": "not_explicit",
@@ -73,12 +76,27 @@ def consultation_review():
     }
 
 
+def checklist_review():
+    items = [
+        {
+            "id": c.id,
+            "status": "met",
+            "finding": "Подтверждено",
+            "evidence_ids": ["R001"],
+        }
+        for c in load_checklist().criteria
+    ]
+    return {"checklist": items, "checklist_completed_count": len(items)}
+
+
 class IntegrationTests(unittest.TestCase):
-    def analyze(self, transport, text=VISIT, coverage="complete"):
+    def analyze(self, transport, text=VISIT, coverage="complete", category=None):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "visit.txt"
             path.write_text(text, encoding="utf-8-sig")
-            return analyze_txt(path, source_coverage=coverage, transport=transport)
+            return analyze_txt(
+                path, source_coverage=coverage, transport=transport, category=category
+            )
 
     def test_malformed_input_makes_no_model_calls(self):
         model = ScriptedTransport()
@@ -100,11 +118,11 @@ class IntegrationTests(unittest.TestCase):
     def test_submitted_reference_requires_matching_citation_and_retries(self):
         invalid = routing("submitted", ["R003"], application_reference="MADE-UP")
         correct = routing("submitted", ["R003"], application_reference="DEMO-1")
-        model = ScriptedTransport(invalid, correct)
+        model = ScriptedTransport(invalid, correct, checklist_review())
         result = self.analyze(model)
-        self.assertEqual(result["result"]["status"], "awaiting_crm_verification")
+        self.assertEqual(result["result"]["status"], "reviewed")
         self.assertIsNone(result["result"]["review"])
-        self.assertEqual(len(model.calls), 2)
+        self.assertEqual(len(model.calls), 3)
         self.assertIn("Application reference", model.calls[1][1]["repair"]["errors"])
         self.assertEqual(result["visit_facts"]["application_reference"], "DEMO-1")
 
@@ -352,7 +370,8 @@ class IntegrationTests(unittest.TestCase):
     def test_shift_summary_reads_v4_status(self):
         submitted = self.analyze(
             ScriptedTransport(
-                routing("submitted", ["R003"], application_reference=None)
+                routing("submitted", ["R003"], application_reference=None),
+                checklist_review(),
             )
         )["result"]
         unclear = self.analyze(
@@ -360,7 +379,7 @@ class IntegrationTests(unittest.TestCase):
         )["result"]
         summary = summarize({"visit-1": submitted, "visit-2": unclear})
         self.assertEqual(summary["needs_review"], 1)
-        self.assertEqual(summary["pending_crm_verification"], 1)
+        self.assertEqual(summary["pending_crm_verification"], 0)
 
     def test_packaged_viewer_examples_follow_contract(self):
         examples = load_examples()

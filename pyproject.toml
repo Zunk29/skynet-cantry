@@ -7,14 +7,18 @@ name = "skynet-cantry-llm"
 version = "0.1.0"
 description = "Evidence-linked TXT consultation analysis for SkyNet mobile offices"
 requires-python = ">=3.11"
-dependencies = ["httpx>=0.28,<1", "pydantic>=2.12,<3", "python-dotenv>=1,<2"]
+dependencies = ["httpx>=0.28,<1", "pydantic>=2.12,<3", "python-dotenv>=1,<2", "SQLAlchemy>=2.0,<3"]
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2,<4"]
+audio = ["vosk==0.3.45", "sounddevice==0.5.6", "webrtcvad-wheels==2.0.14.post1"]
+stt = ["whisperx==3.8.6"]
 
 [project.scripts]
 skynet-analyze = "skynet_llm.cli:main"
 skynet-citations = "skynet_llm.viewer:main"
+skynet-audio = "skynet_audio.cli:main"
+skynet-stt = "skynet_audio.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -25,3 +29,7 @@ skynet_llm = ["resources/prompts/*.txt", "resources/checklists/*.json", "resourc
 
 [tool.ruff.lint]
 extend-select = ["I"]
+
+[tool.ruff.lint.per-file-ignores]
+# Pydantic wraps ValueError; TypeError would escape the model repair loop.
+"src/skynet_llm/contracts.py" = ["TRY004"]

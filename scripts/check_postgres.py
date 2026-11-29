@@ -30,7 +30,11 @@ def main() -> int:
         return 2
 
     try:
-        with psycopg.connect(dsn, connect_timeout=5, autocommit=True) as connection:
+        with psycopg.connect(
+            dsn.replace("postgresql+psycopg://", "postgresql://", 1),
+            connect_timeout=5,
+            autocommit=True,
+        ) as connection:
             result = connection.execute("SELECT 1").fetchone()
     except (psycopg.Error, ValueError) as error:
         print(

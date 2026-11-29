@@ -79,11 +79,17 @@ class Handler(BaseHTTPRequestHandler):
             coverage = request.get("source_coverage", "unknown")
             if coverage not in COVERAGE:
                 raise ValueError("Выберите полноту записи в форме")
+            category = request.get("category")
+            if category is not None and category not in ("green", "gray", "red"):
+                raise ValueError("Категория должна быть green, gray или red")
             with TemporaryDirectory(prefix="skynet-local-txt-") as tmp:
                 path = Path(tmp) / "consultation.txt"
                 path.write_text(text, encoding="utf-8")
                 result = analyze_txt(
-                    path, source_coverage=coverage, visit_id="local-txt"
+                    path,
+                    source_coverage=coverage,
+                    visit_id="local-txt",
+                    category=category,
                 )
         except (UnicodeError, ValueError) as error:
             self.send_json(400, {"error": str(error)})
@@ -101,8 +107,9 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with ThreadingHTTPServer((args.host, args.port), Handler) as server:
         print(f"SkyNet citations: http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()
 

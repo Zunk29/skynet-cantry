@@ -11,7 +11,7 @@ from threading import Thread
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 
-from test_integration import VISIT, consultation_review, routing
+from test_integration import VISIT, checklist_review, consultation_review, routing
 
 from skynet_llm.cli import main
 from skynet_llm.transport import CodexTransport, configured_transport
@@ -107,8 +107,9 @@ class ModelApiTests(unittest.TestCase):
         self.configure_provider()
         self.set_key("first-test-key")
         self.respond(routing("submitted", ["R003"], application_reference="DEMO-1"))
+        self.respond(checklist_review())
         card = self.run_cli()["result"]
-        self.assertEqual(card["status"], "awaiting_crm_verification")
+        self.assertEqual(card["status"], "reviewed")
         self.assertEqual(card["model_id"], "demo-model")
 
         self.set_key("rotated-test-key")
@@ -126,6 +127,7 @@ class ModelApiTests(unittest.TestCase):
         self.assertEqual(
             [authorization for _, authorization, _ in self.calls],
             [
+                "Bearer first-test-key",
                 "Bearer first-test-key",
                 "Bearer rotated-test-key",
                 "Bearer rotated-test-key",

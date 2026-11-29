@@ -18,6 +18,7 @@
     <div class="toolbar">
       <label class="control example">Готовые примеры<select id="examples"><option value="">Выберите диалог</option></select></label>
       <label class="control">Полнота записи<select id="coverage"><option value="unknown">Неизвестна</option><option value="complete">Полная запись</option><option value="excerpt">Фрагмент</option></select></label>
+      <label class="control">Категория<select id="category"><option value="">Определить по тексту</option><option value="green">Зелёный</option><option value="gray">Серый</option><option value="red">Красный</option></select></label>
       <button id="pick" class="button secondary" type="button">Открыть TXT</button>
       <input id="file" type="file" accept=".txt,text/plain" hidden>
       <button id="run" class="button primary" type="button">Разобрать диалог</button>
@@ -47,7 +48,7 @@ const node = (tag, text, cls) => {
 };
 const role = {manager: 'Менеджер', visitor: 'Посетитель', unknown: 'Неизвестно'};
 const statusLabels = {met:'Выполнено', partial:'Частично', missed:'Пропущено', not_applicable:'Не применимо', unverifiable:'Нельзя проверить', answered:'Отвечено', promised:'Обещано уточнить', unanswered:'Осталось без ответа', unclear:'Неясно', addressed:'Отработано', attempted:'Частично отработано', ignored:'Без ответа по существу', available_reported:'Доступно со слов менеджера', unavailable_reported:'Недоступно со слов менеджера', restriction_reported:'Ограничение со слов менеджера', check_needed:'Нужна техническая проверка', unknown:'Неизвестно'};
-const routeLabels = {submitted:'Заявка озвучена', considering:'Решение отложено', declined:'Отказ', technical_check:'Техническая проверка', unavailable_reported:'Подключение недоступно', consultation_only:'Справочный визит', agreed_not_submitted:'Согласие есть, заявки нет', unclear:'Исход неясен'};
+const routeLabels = {submitted:'Заявка озвучена', contract_termination:'Расторжение действующего договора', considering:'Решение отложено', declined:'Отказ', technical_check:'Техническая проверка', unavailable_reported:'Подключение недоступно', consultation_only:'Справочный визит', agreed_not_submitted:'Согласие есть, заявки нет', unclear:'Исход неясен'};
 const componentLabels = {first_payment:'Первый платёж', recurring:'Абонплата', prepayment:'Предоплата', installation:'Монтаж', terminal:'Терминал', router:'Роутер', connection:'Подключение', extra_work:'Допработы', total:'Итого'};
 let examples = [];
 let lookup = new Map();
@@ -130,11 +131,16 @@ function render(payload) {
     get('replies').append(row);
   }
   if (route?.evidence_ids?.length) group('Исход визита', [finding(get('route').textContent, route.application_reference, route.evidence_ids)]);
+  if (route?.status === 'contract_termination') group('Состояние расторжения', [finding(null, route.termination_state === 'requested' ? 'Клиент запросил расторжение' : 'Менеджер сообщил о завершении; CRM не проверена', route.evidence_ids)]);
+  if (card.status === 'needs_review') group('Ограничения результата', [finding(null, 'Результат требует проверки. Не используйте спорные выводы как подтверждённые ошибки.', [])]);
+  if (payload.checklist_completed_count != null) group('Соответствие методичке', [finding(null, 'Выполнено пунктов: ' + payload.checklist_completed_count, [])]);
   if (!review) {
-    get('findings').append(node('p', 'Для этого исхода подробный разбор отсутствует.', 'muted'));
+    get('findings').append(node('p', card.checklist_review ? 'Для зелёного диалога извлекается только соответствие методичке.' : 'Подробный разбор отсутствует.', 'muted'));
     return;
   }
   const reason = review.decision_reason;
+  if (review.client_feedback) group('Обратная связь клиента', [finding(null, review.client_feedback.answer_quote || 'Вопрос задан, ответ не обнаружен', [...review.client_feedback.question_ids, ...review.client_feedback.answer_ids], review.client_feedback.answer_quote)]);
+  group('Проблемы клиента', (review.client_problems || []).map(item => finding(item.topic, item.description, item.visitor_ids)));
   if (reason.claim) group('Причина решения', [finding(null, reason.claim, reason.visitor_ids, reason.decision_quote)]);
   group('Договорённости', review.commitments.map(item => finding(item.action,
     [item.responsible_as_spoken, item.deadline_as_spoken, item.channel_as_spoken].filter(Boolean).join(' · '), item.evidence_ids)));
@@ -153,7 +159,7 @@ function render(payload) {
     [item.reason_as_spoken, item.duration_as_spoken, item.alternative_as_spoken].filter(Boolean).join(' · '), item.evidence_ids)));
   const titles = new Map(card.checklist_config.criteria.map(item => [item.id, item.title]));
   group('Чек-лист', payload.checklist_for_display.map(item => finding(`${titles.get(item.id) || item.id} · ${statusLabels[item.status] || item.status}`,
-    item.finding, item.evidence_ids)));
+    item.finding + (item.coaching_state === 'unverified' ? ' Предварительная оценка модели; нарушение не подтверждено.' : ''), item.evidence_ids)));
   if (review.recommendation) group('Рекомендация', [finding(null, review.recommendation.text, review.recommendation.evidence_ids)]);
 }
 
@@ -176,6 +182,7 @@ get('examples').addEventListener('change', () => {
   const example = examples.find(item => item.id === get('examples').value);
   if (!example) return;
   get('coverage').value = example.payload.source_coverage;
+  get('category').value = example.payload.category || '';
   get('text').value = example.payload.result.transcript.replies.map(reply => `${reply.id} | ${role[reply.role].toUpperCase()} | ${reply.text}`).join('\n');
   render(example.payload);
   setStatus('Открыт сохранённый результат. Для нового прогона нажмите «Разобрать диалог».');
@@ -187,18 +194,18 @@ get('run').addEventListener('click', async () => {
     get('text').focus();
     return;
   }
-  const disabled = ['run','pick','coverage','examples','text'];
+  const disabled = ['run','pick','coverage','category','examples','text'];
   disabled.forEach(id => { get(id).disabled = true; });
   get('result').hidden = true;
   setStatus('Агент разбирает диалог…');
   try {
     const response = await fetch('/api/analyze', {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text, source_coverage:get('coverage').value})});
+      body:JSON.stringify({text, source_coverage:get('coverage').value, category:get('category').value || null})});
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || 'Ошибка анализа');
     render(payload);
-    const failed = Object.values(payload.audit || {}).some(item => item.status === 'needs_review' && item.errors);
-    setStatus(failed ? 'Анализ завершился с ошибкой. Результат требует проверки.' : 'Разбор получен.', failed);
+    const uncertain = payload.result.status === 'needs_review' || payload.visit_facts.requires_review || (payload.coaching_flags || []).length > 0;
+    setStatus(uncertain ? 'Результат содержит неопределённость или предварительные замечания. Требуется проверка.' : 'Разбор получен.', uncertain);
   } catch (error) {
     setStatus(error.message, true);
   } finally {

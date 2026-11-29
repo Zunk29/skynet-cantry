@@ -1,0 +1,5 @@
+# Preserve archived evidence byte-for-byte for its SHA256 manifest.
+research/sources/** binary
+*.pptx binary
+*.pdf binary
+*.zip binary

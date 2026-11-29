@@ -1,0 +1,65 @@
+{
+  "checked_at_utc": "2026-11-29T02:20:05.416753+00:00",
+  "viewer_url": "http://127.0.0.1:8766/",
+  "stt_health_url": "http://127.0.0.1:9000/health",
+  "services": [
+    {
+      "Service": "db",
+      "Image": "postgres:16-bookworm",
+      "State": "running",
+      "Health": "healthy",
+      "ExitCode": 0
+    },
+    {
+      "Service": "db-init",
+      "Image": "skynet-app:local",
+      "State": "exited",
+      "Health": "",
+      "ExitCode": 0
+    },
+    {
+      "Service": "stt",
+      "Image": "skynet-stt:local",
+      "State": "running",
+      "Health": "healthy",
+      "ExitCode": 0
+    },
+    {
+      "Service": "viewer",
+      "Image": "skynet-app:local",
+      "State": "running",
+      "Health": "healthy",
+      "ExitCode": 0
+    },
+    {
+      "Service": "worker",
+      "Image": "skynet-app:local",
+      "State": "running",
+      "Health": "",
+      "ExitCode": 0
+    }
+  ],
+  "postgres_table_count": 8,
+  "cuda_verified": true,
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB",
+  "tests_passed": 81,
+  "stt_smoke": {
+    "model": "medium",
+    "embedding_model": "pyannote/speaker-diarization-community-1@3533c8cf8e369892e6b79ff1bf80f7b0286a54ee;pyannote-audio=4.1.1",
+    "audio_seconds": 17.18,
+    "processing_seconds": 21.83,
+    "segment_count": 5,
+    "speakers": [
+      "SPEAKER_00"
+    ],
+    "warnings": [],
+    "text": "Добрый день. Я хочу подключить интернет на даче. Расскажите, пожалуйста, какие тарифы доступны и сколько стоит подключение. Спасибо за консультацию. До свидания.",
+    "input": "Synthetic Russian speech from Windows SAPI, not a real consultation"
+  },
+  "not_checked": [
+    "Real office conversation",
+    "External LLM call",
+    "Manager voice identity calibration"
+  ],
+  "database_note": "Audio worker saves JSON; automatic store_analysis integration is not implemented."
+}
