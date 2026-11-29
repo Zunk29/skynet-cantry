@@ -278,7 +278,6 @@ class SalesTests(unittest.TestCase):
         self.assertEqual(overview(existing).sales.coverage.unattributed_applications, 1)
 
     def test_r1_reviewer_reproduction_verified_id_without_event(self) -> None:
-        # Recreate the independent review's inputs without fixture helpers.
         period = moscow_period(date(2026, 11, 28))
         as_of = datetime(2026, 11, 28, 18, tzinfo=timezone.utc)
         dialogue = m.DialogueFacts(
