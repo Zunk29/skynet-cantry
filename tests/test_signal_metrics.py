@@ -243,19 +243,195 @@ class SalesTests(unittest.TestCase):
         self.assertEqual(result.sales.visit_to_application.value, 0.5)
         self.assertEqual(result.sales.application_to_connection.value, 0.5)
 
-    def test_fallback_requires_a_valid_event_and_known_new_type(self) -> None:
+    def test_verified_id_needs_registration_time_only_for_as_of_completeness(
+        self,
+    ) -> None:
         d = replace(visit(1), external_application_id="a")
         inputs = m.ReportInputs(dialogues=(d,))
-        self.assertEqual(overview(inputs).sales.applications.value, 0)
+        undated = overview(inputs)
+        self.assertEqual(undated.sales.applications.value, 0)
+        self.assertEqual(undated.sales.applications.coverage, dto.Coverage.PARTIAL)
+        self.assertEqual(
+            undated.sales.applications.reason_code, "missing_application_registered_at"
+        )
+        self.assertIsNone(undated.sales.visit_to_application.value)
+        self.assertEqual(undated.losses.without_application.value, 0)
+        self.assertEqual(build_loss_evidence(PERIOD, NOW, inputs).items, [])
+        created = overview(
+            replace(
+                inputs, dialogues=(replace(d, outcome=dto.Outcome.APPLICATION_CREATED),)
+            )
+        )
+        self.assertEqual(created.sales.applications.coverage, dto.Coverage.PARTIAL)
+        self.assertEqual(created.sales.coverage.applications_without_external_id, 0)
         inputs = replace(
             inputs, applications=(m.ApplicationEvent("a", START + timedelta(hours=2)),)
         )
         self.assertEqual(overview(inputs).sales.applications.value, 1)
+        self.assertEqual(
+            overview(inputs).sales.applications.coverage, dto.Coverage.COMPLETE
+        )
         existing = replace(
             inputs, dialogues=(replace(d, client_type=dto.ClientType.EXISTING),)
         )
         self.assertEqual(overview(existing).sales.applications.value, 0)
         self.assertEqual(overview(existing).sales.coverage.unattributed_applications, 1)
+
+    def test_r1_reviewer_reproduction_verified_id_without_event(self) -> None:
+        # Recreate the independent review's inputs without fixture helpers.
+        period = moscow_period(date(2026, 11, 28))
+        as_of = datetime(2026, 11, 28, 18, tzinfo=timezone.utc)
+        dialogue = m.DialogueFacts(
+            "1",
+            datetime(2026, 11, 28, 10, tzinfo=timezone.utc),
+            dto.ClientType.NEW,
+            dto.Outcome.APPLICATION_DECLINED,
+            external_application_id="confirmed-app-1",
+        )
+        inputs = m.ReportInputs(dialogues=(dialogue,))
+        result = build_overview(
+            dto.Scope(kind=dto.ScopeKind.LOCATION, id="1"), period, as_of, inputs
+        )
+        self.assertEqual(result.sales.new_visits.value, 1)
+        self.assertEqual(result.sales.new_visits.coverage, dto.Coverage.COMPLETE)
+        self.assertEqual(result.sales.applications.value, 0)  # dated lower bound
+        self.assertEqual(result.sales.applications.coverage, dto.Coverage.PARTIAL)
+        self.assertEqual(
+            result.sales.applications.reason_code, "missing_application_registered_at"
+        )
+        self.assertIsNone(result.sales.visit_to_application.value)
+        self.assertIsNone(result.sales.application_to_connection.value)
+        self.assertEqual(result.losses.without_application.value, 0)
+        self.assertEqual(
+            result.losses.without_application.coverage, dto.Coverage.PARTIAL
+        )
+        self.assertEqual(build_loss_evidence(period, as_of, inputs).items, [])
+        self.assertEqual(
+            build_loss_evidence(
+                period, as_of, inputs, kind=dto.LossKind.WITHOUT_APPLICATION
+            ).coverage,
+            dto.Coverage.PARTIAL,
+        )
+        selection = m.attribute_applications((dialogue,), (), as_of)
+        self.assertEqual(selection.missing_registration_ids, {"confirmed-app-1"})
+        self.assertEqual(selection.temporally_unresolved_visits, {"1"})
+        self.assertEqual(selection.unattributed, 0)
+
+    def test_undated_verified_identity_does_not_hide_other_confirmed_records(
+        self,
+    ) -> None:
+        inputs = m.ReportInputs(
+            dialogues=(
+                replace(visit(1), external_application_id="undated"),
+                replace(visit(2), external_application_id="dated"),
+                visit(3),
+            ),
+            applications=(m.ApplicationEvent("dated", NOW, "2"),),
+        )
+        result = overview(inputs)
+        self.assertEqual(result.sales.applications.value, 1)
+        self.assertEqual(result.sales.applications.coverage, dto.Coverage.PARTIAL)
+        self.assertEqual(result.sales.visit_to_application.numerator, 1)
+        self.assertEqual(result.sales.visit_to_application.denominator, 3)
+        self.assertIsNone(result.sales.visit_to_application.value)
+        self.assertEqual(result.losses.without_application.value, 1)
+        evidence = build_loss_evidence(
+            PERIOD, NOW, inputs, kind=dto.LossKind.WITHOUT_APPLICATION
+        )
+        self.assertEqual([item.dialogue_id for item in evidence.items], ["3"])
+        self.assertEqual(result.losses.rows[0].without_application.value, 1)
+
+    def test_speech_and_created_outcome_do_not_supply_verified_source_id(self) -> None:
+        for outcome in (
+            dto.Outcome.APPLICATION_CREATED,
+            dto.Outcome.APPLICATION_DECLINED,
+        ):
+            dialogue = replace(
+                visit(1, outcome=outcome),
+                replies=(
+                    dto.Reply(
+                        id="r1",
+                        role=dto.ReplyRole.VISITOR,
+                        text="Говорю номер заявки confirmed-app-1.",
+                    ),
+                ),
+            )
+            result = overview(m.ReportInputs(dialogues=(dialogue,)))
+            self.assertEqual(result.sales.applications.value, 0)
+            self.assertEqual(result.sales.applications.coverage, dto.Coverage.COMPLETE)
+            self.assertEqual(
+                result.sales.coverage.applications_without_external_id,
+                int(outcome == dto.Outcome.APPLICATION_CREATED),
+            )
+
+    def test_known_future_registration_never_uses_timeless_id_fallback(self) -> None:
+        future = NOW + timedelta(days=1)
+        inputs = m.ReportInputs(
+            dialogues=(replace(visit(1), external_application_id="verified"),),
+            applications=(m.ApplicationEvent("verified", future, "1"),),
+        )
+        early = overview(inputs)
+        self.assertEqual(early.sales.applications.value, 0)
+        self.assertEqual(early.sales.applications.coverage, dto.Coverage.COMPLETE)
+        self.assertEqual(early.losses.without_application.value, 1)
+        self.assertEqual(len(build_loss_evidence(PERIOD, NOW, inputs).items), 1)
+        late = overview(inputs, future)
+        self.assertEqual(late.sales.applications.value, 1)
+        self.assertEqual(late.sales.visit_to_application.value, 1)
+        self.assertEqual(late.losses.without_application.value, 0)
+        self.assertEqual(build_loss_evidence(PERIOD, future, inputs).items, [])
+        # A timestamp for a different ID says nothing about this verified ID.
+        unrelated = replace(
+            inputs, applications=(m.ApplicationEvent("other", future, "999"),)
+        )
+        unresolved = overview(unrelated)
+        self.assertEqual(unresolved.sales.applications.coverage, dto.Coverage.PARTIAL)
+        self.assertEqual(unresolved.losses.without_application.value, 0)
+
+    def test_undated_ambiguous_identity_dedupes_and_excludes_uncertain_losses(
+        self,
+    ) -> None:
+        dialogues = tuple(
+            replace(visit(i), external_application_id="shared") for i in (1, 2)
+        )
+        inputs = m.ReportInputs(dialogues=dialogues + dialogues)
+        result = overview(inputs)
+        self.assertEqual(result.sales.new_visits.value, 2)
+        self.assertEqual(result.sales.applications.value, 0)
+        self.assertEqual(result.sales.applications.coverage, dto.Coverage.PARTIAL)
+        self.assertEqual(result.sales.coverage.unattributed_applications, 1)
+        self.assertEqual(result.losses.without_application.value, 0)
+        self.assertEqual(build_loss_evidence(PERIOD, NOW, inputs).items, [])
+        selection = m.attribute_applications(dialogues, (), NOW)
+        self.assertEqual(selection.missing_registration_ids, {"shared"})
+        self.assertEqual(selection.temporally_unresolved_visits, {"1", "2"})
+        # Explicit timed origin resolves both identity and temporal coverage.
+        inputs = replace(
+            inputs, applications=(m.ApplicationEvent("shared", NOW, "2"),) * 2
+        )
+        fixed = overview(inputs)
+        self.assertEqual(fixed.sales.applications.value, 1)
+        self.assertEqual(fixed.sales.applications.coverage, dto.Coverage.COMPLETE)
+        self.assertEqual(fixed.sales.visit_to_application.value, 0.5)
+        self.assertEqual(fixed.losses.without_application.value, 1)
+
+    def test_single_verified_identity_is_not_doubled_by_source_or_event_copies(
+        self,
+    ) -> None:
+        d = replace(visit(1), external_application_id="verified")
+        inputs = m.ReportInputs(dialogues=(d, d))
+        selection = m.attribute_applications((d,), (), NOW)
+        self.assertEqual(selection.missing_registration_ids, {"verified"})
+        self.assertEqual(selection.unattributed, 0)
+        self.assertEqual(overview(inputs).sales.new_visits.value, 1)
+        inputs = replace(
+            inputs, applications=(m.ApplicationEvent("verified", NOW, "1"),) * 3
+        )
+        result = overview(inputs)
+        self.assertEqual(result.sales.applications.value, 1)
+        self.assertEqual(result.sales.visit_to_application.value, 1)
+        self.assertEqual(result.sales.coverage.unattributed_applications, 0)
+        self.assertEqual(result.sales.applications.coverage, dto.Coverage.COMPLETE)
 
     def test_invalid_early_empty_anonymous_and_conflicting_origin_are_not_counted(
         self,

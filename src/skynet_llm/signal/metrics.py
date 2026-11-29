@@ -147,6 +147,13 @@ TOPICS = CodeCatalog(
 
 @dataclass(frozen=True)
 class DialogueFacts:
+    """Trusted domain snapshot, not LLM/upload extraction.
+
+    ``external_application_id`` is a verified source identity. An ID merely
+    spoken in a reply must never populate this field. Registration time is
+    additional evidence required for a complete historical as_of calculation.
+    """
+
     id: str
     occurred_at: datetime
     client_type: dto.ClientType
@@ -342,8 +349,11 @@ class ConfirmedApplication:
 
 @dataclass(frozen=True)
 class ApplicationSelection:
+    # applications is a dated lower bound, not the set of all source identities.
     applications: tuple[ConfirmedApplication, ...]
     unattributed: int
+    missing_registration_ids: frozenset[str] = frozenset()
+    temporally_unresolved_visits: frozenset[str] = frozenset()
 
 
 def attribute_applications(
@@ -353,11 +363,21 @@ def attribute_applications(
     *,
     context_dialogues: tuple[DialogueFacts, ...] | None = None,
 ) -> ApplicationSelection:
+    """Return confirmed-as-of records and explicit unresolved source identities.
+
+    A verified visit ID confirms identity without an event, but not registration
+    time. Such identities are excluded from the *dated lower bound*, never
+    treated as proof of no application. Known future events are not missing data.
+    """
     require_utc(as_of)
     visits = {d.id: d for d in dialogues}
     candidates: dict[str, set[str]] = defaultdict(set)
     for dialogue in context_dialogues if context_dialogues is not None else dialogues:
-        if dialogue.external_application_id and dialogue.occurred_at <= as_of:
+        if (
+            dialogue.external_application_id
+            and dialogue.external_application_id.strip()
+            and dialogue.occurred_at <= as_of
+        ):
             candidates[dialogue.external_application_id].add(dialogue.id)
     grouped: dict[str, list[ApplicationEvent]] = defaultdict(list)
     for event in events:
@@ -391,7 +411,31 @@ def attribute_applications(
             unattributed += 1
             continue
         accepted.append(ConfirmedApplication(external_id, visit.id, registered))
-    return ApplicationSelection(tuple(accepted), unattributed)
+    # A registration event adds time to the primary verified identity; it is
+    # not a prerequisite for the existence of that identity. Inspect all event
+    # IDs (including future ones) so a known future time is never replaced by
+    # a timeless fallback at an earlier as_of.
+    event_ids = {event.external_id for event in events}
+    missing_times: set[str] = set()
+    unresolved_visits: set[str] = set()
+    for external_id, owners in candidates.items():
+        local = owners.intersection(visits)
+        if external_id in event_ids or not local:
+            continue
+        new_owners = {
+            owner for owner in local if visits[owner].client_type == dto.ClientType.NEW
+        }
+        if new_owners:
+            missing_times.add(external_id)
+            unresolved_visits.update(new_owners)
+        if len(owners) != 1 or not new_owners:
+            unattributed += 1
+    return ApplicationSelection(
+        tuple(accepted),
+        unattributed,
+        frozenset(missing_times),
+        frozenset(unresolved_visits),
+    )
 
 
 @dataclass(frozen=True)
@@ -461,6 +505,11 @@ def calculate_commercial(
         if inputs.application_source.coverage != dto.Coverage.UNAVAILABLE
         else ()
     )
+    if selection.missing_registration_ids:
+        app_source = combine_sources(
+            app_source,
+            SourceState(dto.Coverage.PARTIAL, "missing_application_registered_at"),
+        )
     if selection.unattributed:
         app_source = combine_sources(
             app_source, SourceState(dto.Coverage.PARTIAL, "unattributed_applications")
@@ -481,6 +530,7 @@ def calculate_commercial(
         for d in new_visits
         if d.outcome == dto.Outcome.APPLICATION_DECLINED
         and d.id not in confirmed_visits
+        and d.id not in selection.temporally_unresolved_visits
     ]
     cases = [
         LossCase(
