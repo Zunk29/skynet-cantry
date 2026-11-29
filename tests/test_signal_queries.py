@@ -243,11 +243,6 @@ class CollectionQueryTests(unittest.TestCase):
                     "from_date": date(2026, 11, 29),
                     "to_date": date(2026, 11, 28),
                 },
-                {
-                    "dispatch_id": CURRENT_DISPATCH_ID,
-                    "from_date": date(2026, 11, 28),
-                    "to_date": date(2026, 11, 29),
-                },
                 {"from_date": "secret-invalid"},
                 {"manager_id": 1},
                 {"manager_id": "01"},
@@ -261,6 +256,33 @@ class CollectionQueryTests(unittest.TestCase):
                 self.assertEqual(caught.exception.status, 400)
                 self.assertEqual(caught.exception.code, dto.ErrorCode.INVALID_FILTER)
                 self.assertNotIn("secret", caught.exception.message)
+
+    def test_collection_dispatch_and_date_filters_intersect_without_exclusivity(self):
+        for method in (self.queries.sessions, self.queries.assignments):
+            result = method(
+                self.supervisor,
+                dispatch_id=CURRENT_DISPATCH_ID,
+                from_date=date(2026, 11, 29),
+                to_date=date(2026, 11, 29),
+            )
+            self.assertEqual(len(result.items), 2)
+            self.assertTrue(
+                all(r.dispatch_id == CURRENT_DISPATCH_ID for r in result.items)
+            )
+            empty = method(
+                self.supervisor,
+                dispatch_id=CURRENT_DISPATCH_ID,
+                from_date=date(2026, 11, 28),
+                to_date=date(2026, 11, 28),
+            )
+            self.assertEqual(empty.items, [])
+        # The accepted overview/evidence DTO retains its different contract.
+        with self.assertRaises(ValueError):
+            dto.DateRangeQuery(
+                dispatch_id=CURRENT_DISPATCH_ID,
+                from_date=date(2026, 11, 29),
+                to_date=date(2026, 11, 29),
+            )
 
     def test_filters_do_not_expand_scope_and_direct_location_retains_404(self):
         for method in (self.queries.sessions, self.queries.assignments):

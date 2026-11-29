@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from argparse import ArgumentParser
 from dataclasses import dataclass
 from datetime import date
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Annotated, TypeVar, cast
 
 from fastapi import Depends, FastAPI, Query, Request, Response
+from pydantic import BeforeValidator
 
 from . import dto
 from .catalog import (
@@ -35,6 +37,19 @@ from .work import WorkSessionService
 
 T = TypeVar("T")
 Limit = Annotated[int, Query(ge=1, le=100)]
+
+
+def _canonical_date(value: object) -> date:
+    """Validate raw HTTP text before permissive Pydantic date coercion."""
+    if (
+        not isinstance(value, str)
+        or re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) is None
+    ):
+        raise ValueError("Expected YYYY-MM-DD")
+    return date.fromisoformat(value)
+
+
+CanonicalDate = Annotated[date, BeforeValidator(_canonical_date)]
 
 
 @dataclass(frozen=True)
@@ -210,8 +225,8 @@ def create_app(
         id: str,
         request: Request,
         account: CurrentAccount,
-        from_date: date | None = Query(default=None, alias="from"),
-        to_date: date | None = Query(default=None, alias="to"),
+        from_date: CanonicalDate | None = Query(default=None, alias="from"),
+        to_date: CanonicalDate | None = Query(default=None, alias="to"),
         cursor: str | None = None,
         limit: Limit = 50,
     ):
@@ -286,8 +301,8 @@ def create_app(
         account: CurrentAccount,
         dispatch_id: dto.OpaqueId | None = Query(default=None, alias="dispatchId"),
         manager_id: dto.BigIntId | None = Query(default=None, alias="managerId"),
-        from_date: date | None = Query(default=None, alias="from"),
-        to_date: date | None = Query(default=None, alias="to"),
+        from_date: CanonicalDate | None = Query(default=None, alias="from"),
+        to_date: CanonicalDate | None = Query(default=None, alias="to"),
         cursor: str | None = None,
         limit: Limit = 50,
     ):
@@ -317,8 +332,8 @@ def create_app(
         dispatch_id: dto.OpaqueId | None = Query(default=None, alias="dispatchId"),
         manager_id: dto.BigIntId | None = Query(default=None, alias="managerId"),
         assignment_id: dto.OpaqueId | None = Query(default=None, alias="assignmentId"),
-        from_date: date | None = Query(default=None, alias="from"),
-        to_date: date | None = Query(default=None, alias="to"),
+        from_date: CanonicalDate | None = Query(default=None, alias="from"),
+        to_date: CanonicalDate | None = Query(default=None, alias="to"),
         cursor: str | None = None,
         limit: Limit = 50,
     ):

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from datetime import date
+from typing import Self
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from . import dto
 from .catalog import AccessPolicy, Account, CatalogService
@@ -16,12 +17,27 @@ from .ports import DialogueAttributes, Repository, RepositorySnapshot
 from .work import WorkSessionService
 
 
-class _ListFilters(dto.DateRangeQuery):
-    """Internal service input; reuse M01's date-pair/exclusivity validators."""
+class _ListFilters(dto.DTO):
+    """Collection filters intersect; overview/evidence exclusivity does not apply."""
 
+    from_date: date | None = Field(default=None, alias="from")
+    to_date: date | None = Field(default=None, alias="to")
+    dispatch_id: dto.OpaqueId | None = None
     manager_id: dto.BigIntId | None = None
     assignment_id: dto.OpaqueId | None = None
     location_id: dto.BigIntId | None = None
+
+    @model_validator(mode="after")
+    def date_pair(self) -> Self:
+        if (self.from_date is None) != (self.to_date is None):
+            raise ValueError("from and to must be supplied together")
+        if (
+            self.from_date is not None
+            and self.to_date is not None
+            and self.to_date < self.from_date
+        ):
+            raise ValueError("to must not precede from")
+        return self
 
 
 def _filters(**values) -> _ListFilters:

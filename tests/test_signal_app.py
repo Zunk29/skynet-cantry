@@ -216,11 +216,6 @@ class SignalAppTests(unittest.TestCase):
                 {"managerId": "01"},
                 {"managerId": "not-an-id"},
                 {"dispatchId": ""},
-                {
-                    "dispatchId": "dispatch-1-2026-11-29",
-                    "from": "2026-11-28",
-                    "to": "2026-11-29",
-                },
             ):
                 result = self.api.request("GET", route, params=filters, expected=400)
                 self.assertEqual(result["error"]["code"], "invalid_filter")
@@ -342,3 +337,108 @@ class SignalAppTests(unittest.TestCase):
                 if parameter["in"] == "query"
             }
             self.assertEqual(actual, expected)
+            parameters = runtime["paths"]["/api/v2" + route]["get"]["parameters"]
+            for parameter in parameters:
+                if parameter["name"] in {"from", "to"}:
+                    variants = parameter["schema"].get("anyOf", [parameter["schema"]])
+                    self.assertTrue(
+                        any(
+                            item.get("type") == "string"
+                            and item.get("format") == "date"
+                            for item in variants
+                        )
+                    )
+
+    def test_dispatch_and_dates_intersect_before_paging_for_collections(self):
+        self.sign_in()
+        for route in ("/work-sessions", "/assignments"):
+            filters = {
+                "dispatchId": "dispatch-1-2026-11-29",
+                "from": "2026-11-29",
+                "to": "2026-11-29",
+                "limit": 1,
+            }
+            first = self.api.request("GET", route, params=filters)
+            self.assertEqual(len(first["items"]), 1)
+            self.assertIsNotNone(first["nextCursor"])
+            second = self.api.request(
+                "GET", route, params={**filters, "cursor": first["nextCursor"]}
+            )
+            self.assertEqual(len(second["items"]), 1)
+            self.assertIsNone(second["nextCursor"])
+            rows = first["items"] + second["items"]
+            self.assertEqual(len({r["id"] for r in rows}), 2)
+            self.assertTrue(all(r["dispatchId"] == filters["dispatchId"] for r in rows))
+            for changes in (
+                {"from": "2026-11-28", "to": "2026-11-28"},
+                {"dispatchId": "does-not-exist"},
+            ):
+                empty = self.api.request("GET", route, params={**filters, **changes})
+                self.assertEqual(empty["items"], [])
+                self.assertIsNone(empty["nextCursor"])
+        self.sign_in("supervisor-limited")
+        for route in ("/work-sessions", "/assignments"):
+            empty = self.api.request(
+                "GET",
+                route,
+                params={
+                    "dispatchId": "dispatch-1-first",
+                    "from": "2026-11-29",
+                    "to": "2026-11-29",
+                },
+            )
+            self.assertEqual(empty["items"], [])
+
+    def test_query_dates_are_strict_canonical_calendar_dates_on_all_lists(self):
+        self.sign_in()
+        routes = (
+            ("/work-sessions", {}),
+            ("/assignments", {}),
+            ("/locations/{id}/dispatches", {"id": "1"}),
+        )
+        invalid = (
+            "0",
+            "1795910400",
+            "2026-11-29T00:00:00",
+            "2026-11-29T00:00:00Z",
+            "2026-11-29T00:00:00+03:00",
+            " 2026-11-29",
+            "2026-11-29 ",
+            "2026-11-29\n",
+            "20261129",
+            "2026-1-1",
+            "２０２６-１１-２９",
+            "2026-02-29",
+            "0000-01-01",
+        )
+        for route, path in routes:
+            for value in invalid:
+                for field in ("from", "to"):
+                    filters = {"from": "2026-11-29", "to": "2026-11-29"}
+                    filters[field] = value
+                    with self.subTest(route=route, field=field, value=value):
+                        error = self.api.request(
+                            "GET",
+                            route,
+                            parameters=path,
+                            params=filters,
+                            expected=400,
+                        )["error"]
+                        self.assertEqual(error["code"], "invalid_filter")
+                        self.assertTrue(error["requestId"])
+                        self.assertNotIn(value, error["message"])
+            # Valid canonical leap day is accepted, even with no matching data.
+            result = self.api.request(
+                "GET",
+                route,
+                parameters=path,
+                params={"from": "2024-02-29", "to": "2024-02-29"},
+            )
+            self.assertEqual(result["items"], [])
+            current = self.api.request(
+                "GET",
+                route,
+                parameters=path,
+                params={"from": "2026-11-29", "to": "2026-11-29"},
+            )
+            self.assertTrue(current["items"])

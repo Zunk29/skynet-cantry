@@ -59,18 +59,27 @@ Manager ID сравнивается как строгая строка. Assignme
 и выездов — по workDate выезда. From/to включительны: эквивалент полуоткрытого
 интервала местных полуночей. Исходные coverage/reasonCode сохраняются.
 
-Пара дат и from<=to проверяются общим M01 DateRangeQuery; ошибочный формат дат
-FastAPI обрабатывается существующим RequestValidationError handler. Оба пути
-возвращают safe 400 invalid_filter, не ввод/traceback.
+Пара дат и from<=to проверяются отдельным внутренним `_ListFilters`, без
+наследования от overview/evidence `DateRangeQuery`. В коллекциях dispatchId
+и явные даты разрешены одновременно и пересекаются. Overview/evidence DTO
+по-прежнему запрещает сочетание: принятый DTO не изменён.
 
-По явному требованию этого fix используется также запрет сочетания dispatchId
-и явных дат из DateRangeQuery. Текст параметра DispatchId в static OpenAPI
-формулирует запрет уже — для overview/evidence; это отмеченное различие
-формулировок, а не правка статического контракта или foundation.
+`CanonicalDate` в HTTP использует `BeforeValidator`: исходная строка обязана
+полностью совпадать с ASCII `[0-9]{4}-[0-9]{2}-[0-9]{2}`, затем календарная дата
+проверяется `date.fromisoformat`. Unix epoch (`0`), datetime, whitespace,
+неполная форма и невозможные даты отклоняются до Pydantic coercion.
+Runtime OpenAPI сохраняет camelCase aliases и `type: string, format: date`.
+Ошибки HTTP и query-layer обрабатываются существующими handlers: safe
+400 invalid_filter без отражения ввода/traceback.
+
+Повторный author-fix после CHANGES_REQUIRED на `b7ad465` исправляет F1/F2
+отчёта review commit `519245dfdb650be7d94e51924d0028796a4ade47`.
+Прежние тесты ошибочного 400 для допустимых dispatch+date запросов заменены
+положительными проверками пересечения и пустого непересекающегося периода.
 
 ## Авторские проверки
 
-- 134 unittest, включая 14 HTTP-тестов и 14 query-тестов (12 новых регрессий R1).
+- 137 unittest, включая 16 HTTP-тестов и 15 query-тестов.
 - Ruff check/format и mypy текущего Signal.
 - Проверка ответов реализованных HTTP-маршрутов по статическому OpenAPI M01.
 - Разграничение ролей, чужие ID, смена cookie, scoped pagination,
@@ -79,6 +88,9 @@ FastAPI обрабатывается существующим RequestValidationE
   неполные/обратные/невалидные даты, пересечение фильтров; фильтрация до paging,
   nextCursor только для совпавшего набора, limited supervisor и Moscow midnight.
 - Runtime OpenAPI содержит все query-параметры трёх маршрутов из static OpenAPI.
+- F1/F2: dispatch+dates с limit=1, ограниченная область и неизвестный dispatch;
+  строгие даты во всех трёх списках (оба поля), epoch/datetime/whitespace,
+  unicode digits, неверный leap day; корректный leap day принимается.
 - MCP graph-first: отдельный индекс `skynet-m08-filters`, snippets и coverage
   проверяемых путей (best-effort, не замена runtime-тестам).
 
