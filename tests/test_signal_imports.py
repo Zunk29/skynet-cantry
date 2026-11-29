@@ -7,7 +7,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import date, timedelta
-from threading import Event, Lock
+from threading import Barrier, Event, Lock
 from time import monotonic
 from typing import Any, cast
 from unittest.mock import patch
@@ -186,7 +186,8 @@ class SignalImportTests(unittest.TestCase):
             jobs = list(pool.map(lambda _: self.create(service), range(10)))
         self.assertEqual({j.id for j in jobs}, {"import-1"})
         self.assertTrue(all(j.status == dto.ImportStatus.QUEUED for j in jobs))
-        self.assertEqual(len(self.repo.snapshot().dialogues), baseline)
+        # Admission persists the latest real source as a close-boundary witness.
+        self.assertEqual(len(self.repo.snapshot().dialogues), baseline + 1)
         with ThreadPoolExecutor(max_workers=3) as pool:
             list(pool.map(service.process, [jobs[0].id] * 3))
         result = service.get(self.account, jobs[0].id)
@@ -274,6 +275,161 @@ class SignalImportTests(unittest.TestCase):
         self.assertEqual(
             service.get(self.account, job.id).status, dto.ImportStatus.COMPLETED
         )
+
+    def test_same_instant_accepted_source_has_valid_close_boundary_and_stays_readable(
+        self,
+    ) -> None:
+        service = self.service()
+        job = service.create(
+            self.account, "101", "now.txt", UNKNOWN.encode(), "now", DEMO_NOW
+        )
+        self.assertEqual(job.status, dto.ImportStatus.QUEUED)
+        self.assertEqual(len(job.dialogues), 1)
+        dialogue_id = job.dialogues[0].dialogue_id
+        self.assertEqual(job.dialogues[0].analysis_status, dto.AnalysisStatus.QUEUED)
+        before = self.repo.snapshot().dialogues[dialogue_id]
+        self.assertEqual(before.occurred_at, DEMO_NOW)
+        self.assertEqual(before.received_at, DEMO_NOW)
+        self.assertEqual(before.transcript, UNKNOWN)
+        self.assertFalse(self.repo.snapshot().dialogue_analyses)
+        self.assertIn(dialogue_id, service.attributes())
+        self.assert_error(409, self.work.close, self.account, "101")
+        self.assertIsNone(self.repo.snapshot().work_sessions["101"].ended_at)
+        service.process(job.id)
+        result = service.get(self.account, job.id)
+        self.assertEqual(result.status, dto.ImportStatus.COMPLETED)
+        self.assertEqual((result.completed_segments, result.failed_segments), (1, 0))
+        self.assertEqual(service.retry(self.account, job.id), result)
+        # The source instant is not shifted: only an actual later close is valid.
+        self.clock.advance(timedelta(microseconds=1))
+        closed = self.work.close(self.account, "101")
+        self.assertGreater(closed.ended_at, before.occurred_at)
+        self.repo.finalise_day("1", DAY)
+        replay = service.create(
+            self.account, "101", "now.txt", UNKNOWN.encode(), "now", DEMO_NOW
+        )
+        self.assertEqual(replay, result)
+        self.assertEqual(self.repo.snapshot().dialogues[dialogue_id], before)
+        self.assert_error(
+            409, service.create, self.account, "101", "later.txt",
+            UNKNOWN.encode(), "new-key", DEMO_NOW,
+        )
+
+    def test_same_instant_running_analysis_after_close_can_fail_and_retry_safely(
+        self,
+    ) -> None:
+        self.adapter.block = True
+        self.adapter.fail_once.add("single")
+        service = self.service()
+        job = service.create(
+            self.account, "101", "now.txt", UNKNOWN.encode(), "running", DEMO_NOW
+        )
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(service.process, job.id)
+            try:
+                self.assertTrue(self.adapter.entered.wait(2))
+                self.assert_error(409, self.work.close, self.account, "101")
+                self.clock.advance(timedelta(microseconds=1))
+                self.work.close(self.account, "101")
+            finally:
+                self.adapter.release.set()
+            future.result(timeout=3)
+        result = service.get(self.account, job.id)
+        self.assertEqual(result.status, dto.ImportStatus.FAILED)
+        self.assertTrue(result.errors[0].retryable)
+        self.assertEqual(len(result.dialogues), 1)
+        dialogue_id = result.dialogues[0].dialogue_id
+        self.assertEqual(self.repo.snapshot().dialogues[dialogue_id].occurred_at, DEMO_NOW)
+        self.assertIn(dialogue_id, service.attributes())
+        queued = service.retry(self.account, job.id)
+        self.assertEqual(queued.id, job.id)
+        service.process(job.id)
+        final = service.get(self.account, job.id)
+        self.assertEqual(final.status, dto.ImportStatus.COMPLETED)
+        self.assertEqual(final.dialogues[0].dialogue_id, dialogue_id)
+        self.assertEqual(self.adapter.calls, {"single": 2})
+
+    def test_concurrent_same_instant_accept_close_never_loses_accepted_source(
+        self,
+    ) -> None:
+        service = self.service()
+        gate = Barrier(2)
+
+        def accept() -> dto.ImportJob:
+            gate.wait(timeout=2)
+            return service.create(
+                self.account, "101", "now.txt", UNKNOWN.encode(), "race", DEMO_NOW
+            )
+
+        def close() -> dto.WorkSession:
+            gate.wait(timeout=2)
+            return self.work.close(self.account, "101")
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            accepted = executor.submit(accept)
+            closed = executor.submit(close)
+            outcomes: list[object] = []
+            for future in (accepted, closed):
+                try:
+                    outcomes.append(future.result(timeout=3))
+                except AppError as error:
+                    self.assertEqual(error.status, 409)
+                    outcomes.append(error)
+        self.assertEqual(sum(isinstance(value, AppError) for value in outcomes), 1)
+        if isinstance(outcomes[0], dto.ImportJob):
+            job = outcomes[0]
+            self.assertEqual(len(job.dialogues), 1)
+            self.clock.advance(timedelta(microseconds=1))
+            self.work.close(self.account, "101")
+            service.process(job.id)
+            result = service.get(self.account, job.id)
+            self.assertEqual(result.status, dto.ImportStatus.COMPLETED)
+            self.assertEqual(len(result.dialogues), 1)
+        else:
+            self.assertFalse(service.store.snapshot())
+            self.assertFalse(service.attributes())
+            self.assertIsNotNone(self.repo.snapshot().work_sessions["101"].ended_at)
+
+    def test_latest_accepted_visit_witness_protects_all_pending_times_on_clock_rewind(
+        self,
+    ) -> None:
+        service = self.service()
+        job = self.create(service)
+        self.assertEqual([d.segment_key for d in job.dialogues], ["second"])
+        witness_id = job.dialogues[0].dialogue_id
+        witness = self.repo.snapshot().dialogues[witness_id]
+        self.clock.set(witness.occurred_at)
+        self.assert_error(409, self.work.close, self.account, "101")
+        self.clock.advance(timedelta(microseconds=1))
+        self.work.close(self.account, "101")
+        service.process(job.id)
+        result = service.get(self.account, job.id)
+        self.assertEqual(result.status, dto.ImportStatus.COMPLETED)
+        self.assertEqual((result.completed_segments, result.failed_segments), (2, 0))
+        self.assertEqual(self.repo.snapshot().dialogues[witness_id], witness)
+
+    def test_close_boundary_does_not_admit_future_or_true_outside_session_times(
+        self,
+    ) -> None:
+        service = self.service()
+        body = upload(visits=[
+            visit("now", occurredAt=DEMO_NOW.isoformat()),
+            visit("future", occurredAt=(DEMO_NOW + timedelta(microseconds=1)).isoformat()),
+            visit("before", occurredAt="2026-11-29T06:59:59.999999Z"),
+            visit("midnight", occurredAt="2026-11-29T21:00:00Z"),
+        ])
+        job = self.create(service, data=body)
+        self.assertEqual([d.segment_key for d in job.dialogues], ["now"])
+        self.assertEqual(job.failed_segments, 3)
+        self.assert_error(409, self.work.close, self.account, "101")
+        self.clock.advance(timedelta(microseconds=1))
+        self.work.close(self.account, "101")
+        service.process(job.id)
+        result = service.get(self.account, job.id)
+        self.assertEqual(result.status, dto.ImportStatus.PARTIAL)
+        self.assertEqual((result.completed_segments, result.failed_segments), (1, 3))
+        self.assertEqual(self.adapter.calls, {"now": 1})
+        self.assertEqual(service.retry(self.account, job.id), result)
 
     def test_parse_and_interval_errors_preserve_good_segments(self) -> None:
         service = self.service()

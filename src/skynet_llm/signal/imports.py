@@ -391,11 +391,22 @@ class ImportService:
                 segments=states,
                 parse_errors=errors,
             )
+            # A real source row proves a strict upper bound for every pending
+            # segment. Under this same atomic lock, close can succeed only at
+            # ended_at > max(occurred_at), including equal/frozen clock instants.
+            boundary_attrs = None
+            if states:
+                boundary = max(states, key=lambda state: state.segment.occurred_at)
+                boundary_attrs = self._source_attributes(boundary)
+                if boundary.dialogue_id not in self.repository.snapshot().dialogues:
+                    self.repository.insert(self._dialogue_record(entry, boundary, None))
             result = self._dto(entry)
             self.store._counter += 1
             self.store._sources.update(claims)
             self.store._keys[idempotency_key] = job_id
             self.store._jobs[job_id] = entry
+            if boundary_attrs is not None:
+                self._attributes[boundary_attrs.dialogue_id] = boundary_attrs
             self.store.condition.notify_all()
             return result
 
@@ -494,6 +505,38 @@ class ImportService:
             demo=value.metadata.demo,
         )
 
+    def _source_attributes(self, state: ImportSegmentState) -> DialogueAttributes:
+        attrs = DialogueAttributes(
+            dialogue_id=state.dialogue_id,
+            client_type=state.segment.client_type,
+        )
+        if (
+            state.dialogue_id in self._attributes
+            and self._attributes[state.dialogue_id] != attrs
+        ):
+            raise conflict()
+        return attrs
+
+    @staticmethod
+    def _dialogue_record(
+        entry: ImportJobState,
+        state: ImportSegmentState,
+        projection: ValidatedAnalysisProjection | None,
+    ) -> DialogueRecord:
+        return DialogueRecord(
+            id=state.dialogue_id,
+            work_session_id=entry.work_session_id,
+            source_message_id=state.segment.source_message_id,
+            occurred_at=state.segment.occurred_at,
+            received_at=entry.accepted_at,
+            category=projection.category if projection else state.segment.category,
+            outcome=projection.outcome if projection else state.segment.outcome,
+            transcript=state.segment.transcript,
+            replies=tuple(
+                dto.Reply.model_validate(r.model_dump()) for r in state.segment.replies
+            ),
+        )
+
     def _persist(
         self,
         entry: ImportJobState,
@@ -503,32 +546,9 @@ class ImportService:
         with self.repository.atomic():
             snap = self.repository.snapshot()
             dialogue = snap.dialogues.get(state.dialogue_id)
-            attrs = DialogueAttributes(
-                dialogue_id=state.dialogue_id,
-                client_type=state.segment.client_type,
-            )
-            if (
-                state.dialogue_id in self._attributes
-                and self._attributes[state.dialogue_id] != attrs
-            ):
-                raise conflict()
+            attrs = self._source_attributes(state)
             if dialogue is None:
-                dialogue = DialogueRecord(
-                    id=state.dialogue_id,
-                    work_session_id=entry.work_session_id,
-                    source_message_id=state.segment.source_message_id,
-                    occurred_at=state.segment.occurred_at,
-                    received_at=entry.accepted_at,
-                    category=projection.category
-                    if projection
-                    else state.segment.category,
-                    outcome=projection.outcome if projection else state.segment.outcome,
-                    transcript=state.segment.transcript,
-                    replies=tuple(
-                        dto.Reply.model_validate(r.model_dump())
-                        for r in state.segment.replies
-                    ),
-                )
+                dialogue = self._dialogue_record(entry, state, projection)
                 self.repository.insert(dialogue)
             if projection is not None:
                 prior = self._analysis_for(dialogue.id)
@@ -687,6 +707,10 @@ class ImportService:
 
     def _dto(self, entry: ImportJobState) -> dto.ImportJob:
         snap = self.repository.snapshot()
+        accepted_status = {
+            analysis.dialogue_id: dto.AnalysisStatus(analysis.status.value)
+            for analysis in snap.dialogue_analyses.values()
+        }
         return dto.ImportJob(
             id=entry.id,
             status=entry.status,
@@ -699,7 +723,12 @@ class ImportService:
                 dto.ImportDialogue(
                     segment_key=s.segment.segment_key,
                     dialogue_id=s.dialogue_id,
-                    analysis_status=self.status_for_dialogue(s.dialogue_id),
+                    analysis_status=accepted_status.get(
+                        s.dialogue_id,
+                        dto.AnalysisStatus(s.status)
+                        if s.status != "completed"
+                        else dto.AnalysisStatus.NOT_ANALYZED,
+                    ),
                 )
                 for s in entry.segments
                 if s.dialogue_id in snap.dialogues
