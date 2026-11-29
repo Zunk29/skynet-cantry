@@ -591,6 +591,16 @@ class SignalAnalysisTests(unittest.TestCase):
         self.assertEqual(result.metadata.model_id, "injected-model")
         self.assertFalse(paths[0].exists())
         self.assertFalse(result.findings)
+        self.assertEqual(result.checklist_completed_count, len(result.checklist.items))
+        with patch("skynet_llm.signal.analysis.analyze_txt", wraps=analyze_txt) as core:
+            tagged = replace(
+                segment, category=Category.GREEN, outcome=Outcome.APPLICATION_CREATED
+            )
+            projected = LocalAnalysisAdapter(Transport()).analyze(
+                tagged, visit_id="4", shift_id="5"
+            )
+            self.assertEqual(core.call_args.kwargs["category"], Category.GREEN)
+            self.assertEqual(projected.full_report.category, "green")
         with self.assertRaises(TypeError):
             LocalAnalysisAdapter()  # type: ignore[call-arg]
         with self.assertRaises(ValueError):

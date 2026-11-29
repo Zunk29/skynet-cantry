@@ -8,10 +8,15 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from skynet_llm.agent import DEFAULT_CONFIG, analyze_txt, load_checklist
-from skynet_llm.contracts import ChecklistConfig, NotSubmitted, Submitted
+from skynet_llm.contracts import (
+    ChecklistConfig,
+    ContractTermination,
+    NotSubmitted,
+    Submitted,
+)
 from skynet_llm.presentation import TxtAnalysis, project_checklist, visit_facts
 from skynet_llm.prompts import PROMPT_VERSION
 from skynet_llm.transport import ModelTransport
@@ -95,6 +100,8 @@ def _classification(
     decision = report.result.routing.decision
     if isinstance(decision, Submitted):
         return Category.GREEN, Outcome.APPLICATION_CREATED
+    if isinstance(decision, ContractTermination):
+        return Category.RED, Outcome.CONTRACT_TERMINATION
     if isinstance(decision, NotSubmitted):
         if decision.outcome == "declined":
             return Category.RED, Outcome.APPLICATION_DECLINED
@@ -337,6 +344,7 @@ class LocalAnalysisAdapter:
                 config_path=self.config_path,
                 checklist_version=config.version,
                 transport=self.transport,
+                category=cast(Literal["green", "gray", "red"] | None, segment.category),
             )
         return validate_analysis_projection(
             payload,
