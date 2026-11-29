@@ -1,6 +1,6 @@
 import { api, type DTO } from '../api/client';
 import { useResource } from '../api/hooks';
-import { Card, dateLabel, instantLabel, LoadState, Notice, Quality } from '../components/ui';
+import { Card, dateLabel, dialogueNumber, instantLabel, LoadState, Notice, Quality } from '../components/ui';
 import { DialogueLink, Finding } from '../components/Review';
 import { Dialogues } from '../components/Dialogues';
 
@@ -40,7 +40,7 @@ export function LatestError({ latest }: { latest: DTO<'DialogueListItem'> | null
   const findings = review.data?.analysisStatus === 'completed' ? review.data.findings.filter(f => f.kind === 'manager_error') : [];
   if (!findings.length) return null;
   return <Card title="Недочёты" className="accent">
-    <p className="latest-dialogue-meta">Диалог № {(latest!.number ?? id).replace(/^№\s*/, '')} · <time dateTime={latest!.occurredAt}>{instantLabel(latest!.occurredAt)} МСК</time></p>
+    <p className="latest-dialogue-meta">Диалог {dialogueNumber(latest!.number, id)} · <time dateTime={latest!.occurredAt}>{instantLabel(latest!.occurredAt)} МСК</time></p>
     <p className="latest-dialogue-scope">Замечания только к этому разговору</p>
     {findings.map((finding, i) => <details key={i}><summary>{feedbackTopics[finding.title] ?? finding.title}</summary><Finding value={finding} /></details>)}<DialogueLink id={id}>Открыть последний диалог</DialogueLink></Card>;
 }

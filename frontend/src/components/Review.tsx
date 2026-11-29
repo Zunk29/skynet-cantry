@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, type DTO } from '../api/client';
 import { useResource } from '../api/hooks';
-import { Card, label, LoadState, Notice } from './ui';
+import { Card, dialogueNumber, label, LoadState, Notice } from './ui';
 
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -44,7 +44,7 @@ export function Finding({ value }: { value: DTO<'Finding'> }) {
 }
 export function ReviewBody({ review }: { review: DTO<'DialogueReview'> }) {
   return <>
-    <h3>№ {review.number ?? review.id} · {review.topic ?? 'Тема не определена'}</h3>
+    <h3>{dialogueNumber(review.number, review.id)} · {review.topic ?? 'Тема не определена'}</h3>
     <p className="muted">{label(review.clientType)} · {label(review.outcome)} · {label(review.analysisStatus)}</p>
     <ol className="replies">{review.replies.map(reply => <li key={reply.id} className={reply.role}><b>{reply.role === 'unknown' ? 'Роль не определена' : label(reply.role)}</b><p>{reply.text}</p></li>)}</ol>
     {!review.replies.length && <Notice>Реплики отсутствуют</Notice>}

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { LatestError, WorkSummary } from '../src/pages/Manager';
-import { dateLabel, instantLabel, Metric, moscowDate, Quality, qualityTone } from '../src/components/ui';
+import { dateLabel, dialogueNumber, instantLabel, Metric, moscowDate, Quality, qualityTone } from '../src/components/ui';
 import { ReviewBody, DialogueLink, ReviewOverlay } from '../src/components/Review';
 import { Overview, reportQuery } from '../src/pages/Supervisor';
 import { checked, dialogue, fixture, focusedOverview, overview, review, work } from './fixtures';
@@ -116,6 +116,16 @@ describe('M06 feedback', () => {
   });
 });
 describe('quality and business semantics', () => {
+  it.each([
+    ['21', '№ 21'],
+    ['№ 21', '№ 21'],
+    ['№21', '№ 21'],
+    ['№ № 21', '№ 21'],
+    ['УЧ-21', '№ УЧ-21'],
+    [null, '№ 188'],
+  ])('formats dialogue number %s with exactly one prefix', (number, expected) => {
+    expect(dialogueNumber(number, '188')).toBe(expected);
+  });
   it.each([[.44, 'bad'], [.45, 'warning'], [.7, 'good'], [null, 'neutral']] as const)('uses raw ratio %s for %s', (ratio, tone) => expect(qualityTone(ratio)).toBe(tone));
   it('does not round into a higher quality band', () => expect(qualityTone(.69999)).toBe('warning'));
   it('derives the working day from the session in Moscow, not the local clock', () => {

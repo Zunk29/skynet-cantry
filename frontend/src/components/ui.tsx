@@ -12,6 +12,7 @@ export const labels: Record<string, string> = {
   met: 'Выполнено', missed: 'Не выполнено', not_applicable: 'Не применимо', unverifiable: 'Недостаточно данных',
 };
 export const label = (value: string) => labels[value] ?? value;
+export const dialogueNumber = (number: string | null, id: string) => `№ ${(number ?? id).replace(/^(?:№\s*)+/, '')}`;
 export const percent = (ratio: number | null) => ratio === null ? '—' : `${new Intl.NumberFormat('ru', { maximumFractionDigits: 1 }).format(ratio * 100)}%`;
 export const qualityTone = (ratio: number | null) => ratio === null ? 'neutral' : ratio >= .7 ? 'good' : ratio >= .45 ? 'warning' : 'bad';
 export function moscowDate(instant: string) {
