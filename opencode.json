@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "codebase-memory": {
+        "type": "local",
+        "cwd": "/Users/zunk/Documents/projects/skynet",
+        "protocol": "legacy",
+        "command": [
+          "/Users/zunk/.local/bin/codebase-memory-mcp"
+        ]
+      }
+    }
+  }
+}
