@@ -10,7 +10,8 @@
     "validate:mocks": "node scripts/validate-mocks.mjs",
     "test": "npm run validate:mocks && vitest run",
     "build": "tsc --noEmit && vite build",
-    "e2e": "npm run validate:mocks && playwright test"
+    "e2e": "npm run validate:mocks && playwright test",
+    "e2e:real": "playwright test --config playwright.pipeline.config.ts"
   },
   "dependencies": {
     "react": "^19.2.0",

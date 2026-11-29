@@ -30,6 +30,7 @@ skynet-analyze = "skynet_llm.cli:main"
 skynet-citations = "skynet_llm.viewer:main"
 skynet-audio = "skynet_audio.cli:main"
 skynet-stt = "skynet_audio.server:main"
+skynet-signal = "skynet_llm.signal.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

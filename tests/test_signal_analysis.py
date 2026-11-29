@@ -550,6 +550,25 @@ class SignalAnalysisTests(unittest.TestCase):
             model_id = "injected-model"
 
             def complete(self, instructions: str, data: dict[str, Any]) -> Completion:
+                if "checklist_config" in data:
+                    items = [
+                        {
+                            "id": item["id"],
+                            "status": "met",
+                            "finding": "Учебная оценка",
+                            "evidence_ids": ["R001"],
+                        }
+                        for item in data["checklist_config"]["criteria"]
+                    ]
+                    return Completion(
+                        json.dumps(
+                            {
+                                "checklist": items,
+                                "checklist_completed_count": len(items),
+                            }
+                        ),
+                        {},
+                    )
                 return Completion(json.dumps(routing), {})
 
         segment = segment_for(payload)
@@ -566,7 +585,8 @@ class SignalAnalysisTests(unittest.TestCase):
                 segment, visit_id="4", shift_id="5"
             )
         self.assertEqual(result.status, StoredAnalysisStatus.COMPLETED)
-        self.assertEqual(result.full_report.result.status, "awaiting_crm_verification")
+        self.assertEqual(result.full_report.result.status, "reviewed")
+        self.assertEqual(result.full_report.schema_version, "skynet.txt-analysis.v2")
         self.assertFalse(result.metadata.demo)
         self.assertEqual(result.metadata.model_id, "injected-model")
         self.assertFalse(paths[0].exists())

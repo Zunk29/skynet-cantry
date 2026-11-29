@@ -117,6 +117,22 @@ class SubmittedTransport:
     model_id = "test-submitted"
 
     def complete(self, instructions: str, data: dict[str, Any]) -> Completion:
+        if "checklist_config" in data:
+            items = [
+                {
+                    "id": item["id"],
+                    "status": "met",
+                    "finding": "Учебная оценка",
+                    "evidence_ids": ["R001"],
+                }
+                for item in data["checklist_config"]["criteria"]
+            ]
+            return Completion(
+                json.dumps(
+                    {"checklist": items, "checklist_completed_count": len(items)}
+                ),
+                {},
+            )
         return Completion(
             json.dumps(
                 {
@@ -311,8 +327,14 @@ class SignalImportTests(unittest.TestCase):
         self.assertEqual(replay, result)
         self.assertEqual(self.repo.snapshot().dialogues[dialogue_id], before)
         self.assert_error(
-            409, service.create, self.account, "101", "later.txt",
-            UNKNOWN.encode(), "new-key", DEMO_NOW,
+            409,
+            service.create,
+            self.account,
+            "101",
+            "later.txt",
+            UNKNOWN.encode(),
+            "new-key",
+            DEMO_NOW,
         )
 
     def test_same_instant_running_analysis_after_close_can_fail_and_retry_safely(
@@ -339,7 +361,9 @@ class SignalImportTests(unittest.TestCase):
         self.assertTrue(result.errors[0].retryable)
         self.assertEqual(len(result.dialogues), 1)
         dialogue_id = result.dialogues[0].dialogue_id
-        self.assertEqual(self.repo.snapshot().dialogues[dialogue_id].occurred_at, DEMO_NOW)
+        self.assertEqual(
+            self.repo.snapshot().dialogues[dialogue_id].occurred_at, DEMO_NOW
+        )
         self.assertIn(dialogue_id, service.attributes())
         queued = service.retry(self.account, job.id)
         self.assertEqual(queued.id, job.id)
@@ -412,12 +436,17 @@ class SignalImportTests(unittest.TestCase):
         self,
     ) -> None:
         service = self.service()
-        body = upload(visits=[
-            visit("now", occurredAt=DEMO_NOW.isoformat()),
-            visit("future", occurredAt=(DEMO_NOW + timedelta(microseconds=1)).isoformat()),
-            visit("before", occurredAt="2026-11-29T06:59:59.999999Z"),
-            visit("midnight", occurredAt="2026-11-29T21:00:00Z"),
-        ])
+        body = upload(
+            visits=[
+                visit("now", occurredAt=DEMO_NOW.isoformat()),
+                visit(
+                    "future",
+                    occurredAt=(DEMO_NOW + timedelta(microseconds=1)).isoformat(),
+                ),
+                visit("before", occurredAt="2026-11-29T06:59:59.999999Z"),
+                visit("midnight", occurredAt="2026-11-29T21:00:00Z"),
+            ]
+        )
         job = self.create(service, data=body)
         self.assertEqual([d.segment_key for d in job.dialogues], ["now"])
         self.assertEqual(job.failed_segments, 3)
