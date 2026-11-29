@@ -1,88 +1,47 @@
 # M08 infrastructure: независимая проверка подготовительной части
 
-**Вердикт: CHANGES_REQUIRED.** Это не приёмка всего M08 и не подтверждение
-зелёного полного CI.
+**Текущий вердикт: PASS — только подготовительная инфраструктура M08.**
+Оба прежних замечания независимо перепроверены и закрыты. Это не приёмка
+всего M08, не подтверждение runtime продукта и не зелёный полный CI.
 
-## Объект проверки
+## Повторная независимая проверка
 
 - Дата: 2026-11-29.
 - Рецензент: независимый review-агент.
-- Ветка: `review/signal-infrastructure`.
-- Проверенный HEAD: `6d35a94b2ba1cefd80b9b674ca2a4d13fb40b153`.
+- Ветка: `review/signal-infrastructure-final`.
+- Проверенный author HEAD: `af6db584b60ad443001397c668eb3d14e332aaeb`.
 - Base: `db555146dcbdeb0aafd41aa89262e8c1bd2995e0`.
-- Worktree: `/Users/zunk/Documents/projects/skynet/.local/worktrees/review-infrastructure`.
+- Worktree: `/Users/zunk/Documents/projects/skynet/.local/worktrees/review-infrastructure-final`.
 - Scope: optional dependencies и Ruff defaults в `pyproject.toml`,
   `src/skynet_llm/signal/spa.py`, `tests/test_signal_spa.py`,
-  `.github/workflows/signal.yml`. `AGENTS.md` прочитан, его diff просмотрен.
-- До проверки рабочее дерево чистое. Код не менялся; единственное изменение
-  рецензента — этот отчёт. Push не выполнялся.
+  `.github/workflows/signal.yml`, упаковка текущего Signal-пакета.
+  Семантика DTO M01 повторно не принималась.
+- `AGENTS.md` прочитан. До проверки рабочее дерево чистое.
+- Код не менялся; единственное изменение рецензента — этот отчёт.
+  Shared editable-установка не менялась; push не выполнялся.
 
-## Замечания, требующие исправления
+## История и закрытие замечаний
 
-### 1. P2 — SPA-модуль не попадает в устанавливаемый wheel
+Первичная проверка HEAD `6d35a94b2ba1cefd80b9b674ca2a4d13fb40b153`
+имела вердикт **CHANGES_REQUIRED**: 24 теста/Ruff/mypy SPA проходили,
+но wheel не содержал Signal, а `404.html` ломал deep-link fallback и
+возвращался на missing API. Исторический полный отчёт сохранён в Git,
+в частности в commit `64f5653`.
 
-Место: `pyproject.toml:30–32`, `src/skynet_llm/signal/spa.py`.
+1. **P2, упаковка — CLOSED.** Каталог Signal теперь содержит `__init__.py`
+   из интегрированного M01. Wheel из точного `git archive` текущего HEAD
+   содержит `skynet_llm/signal/spa.py`, `skynet_llm/signal/__init__.py`,
+   `skynet_llm/signal/dto.py`; содержимое каждого совпадает с архивным
+   исходником. Изолированный запуск импортирует все три модуля именно
+   из wheel, что подтверждено проверкой их `__file__`, а не только успехом
+   импорта при наличии shared editable.
+2. **P2, custom404/API — CLOSED.** Исправление `9c32817` резервирует
+   `api`/`api/...` до статической выдачи и обрабатывает как исключение 404,
+   так и готовый response 404. Повторены проверки с `404.html` и без него:
+   missing API — JSON 404; extensionless deep-link — index 200.
+   Регрессионный unit-тест custom404 присутствует и проходит.
 
-Обнаружение пакетов использует `namespaces = false`, а каталог
-`src/skynet_llm/signal` не содержит `__init__.py`. Поэтому setuptools на этом
-HEAD обнаруживает только `skynet_llm` и не включает новый модуль в wheel.
-Проверка с `PYTHONPATH=src` и editable-установка могут скрыть проблему.
-
-Подтверждено сборкой копии исходников во временном каталоге:
-
-- `python -m pip wheel --no-deps --no-build-isolation --wheel-dir <wheels> <source>`
-  успешно создаёт `skynet_cantry_llm-0.1.0-py3-none-any.whl`;
-- список файлов wheel с `/signal/` пуст;
-- после распаковки wheel и запуска из внешнего каталога с
-  `PYTHONPATH=<распакованный-wheel>` команда
-  `python -c 'import skynet_llm.signal.spa'` завершается с кодом 1:
-  `ModuleNotFoundError: No module named 'skynet_llm.signal'`.
-
-Ожидаемое исправление: обеспечить включение пакета `signal` в дистрибутив
-и добавить smoke-проверку импорта из wheel без исходного дерева в import path.
-Это дефект доступного SPA-модуля, а не pending будущих contracts/frontend.
-
-### 2. P2 — `404.html` обходит защиту missing API и ломает deep-link fallback
-
-Место: `src/skynet_llm/signal/spa.py:15–28`, `:37`.
-
-`SPAFiles` исключает `/api` и `/api/...` только при перехвате исключения 404.
-Но `StaticFiles(html=True)` при наличии `404.html` возвращает готовый
-`FileResponse(status_code=404)`, не выбрасывая исключение. Тогда:
-
-- `GET /api` и `GET /api/v2/missing` возвращают `text/html` с содержимым
-  `404.html`, хотя отсутствующий API не должен превращаться в HTML;
-- `GET /manager/dialogues/23` возвращает этот же HTML с 404 вместо
-  `index.html` с 200.
-
-Минимальное воспроизведение, выполненное через TestClient:
-
-```python
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from skynet_llm.signal.spa import mount_frontend
-
-with TemporaryDirectory() as td:
-    root = Path(td)
-    (root / "index.html").write_text("<h1>Signal</h1>")
-    (root / "404.html").write_text("<h1>Custom frontend 404</h1>")
-    app = FastAPI()
-    mount_frontend(app, root)
-    with TestClient(app) as client:
-        for path in ["/api", "/api/v2/missing", "/manager/dialogues/23"]:
-            response = client.get(path)
-            print(path, response.status_code,
-                  response.headers["content-type"], response.text)
-```
-
-Для всех трёх запросов получено:
-`404 text/html; charset=utf-8 <h1>Custom frontend 404</h1>`.
-
-Ожидаемое исправление: резервировать API-префикс до статической выдачи
-и обеспечить SPA fallback независимо от специального `404.html`.
-Нужны регрессионные тесты для этого состава сборки.
+Новых замечаний, блокирующих данный подготовительный scope, не найдено.
 
 ## Выполненные проверки
 
@@ -92,63 +51,109 @@ with TemporaryDirectory() as td:
 PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m unittest discover -s tests -v
 PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m ruff check src tests
 PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m ruff format --check src tests
-PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m mypy --follow-imports=silent src/skynet_llm/signal/spa.py
-git diff --check db555146dcbdeb0aafd41aa89262e8c1bd2995e0..6d35a94b2ba1cefd80b9b674ca2a4d13fb40b153
+PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m mypy --follow-imports=silent src/skynet_llm/signal
+PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m openapi_spec_validator contracts/openapi.yaml
+git diff --check db555146dcbdeb0aafd41aa89262e8c1bd2995e0..af6db584b60ad443001397c668eb3d14e332aaeb
 ```
 
 Результаты:
 
-- unittest: **24/24 PASS**, включая 6 новых SPA-тестов.
+- unittest: **45/45 PASS**, включая 7 SPA-тестов.
 - Ruff check: **PASS**.
-- Ruff format: **PASS**, 15 файлов уже отформатированы.
-- mypy: **PASS**, только `spa.py`, один исходный файл.
+- Ruff format: **PASS**, 18 файлов уже отформатированы.
+- mypy: **PASS**, весь текущий `src/skynet_llm/signal`, 3 исходных файла.
+- Локальная OpenAPI validation: **PASS**, `contracts/openapi.yaml: OK`.
 - diff whitespace: **PASS**.
-- Python 3.11; зависимости в использованном venv: FastAPI 0.165.0,
-  Starlette 1.10.0, httpx 0.29.0, Ruff 0.17.6, mypy 1.20.2,
-  uvicorn 0.55.0, python-multipart 0.0.34, PyYAML 6.0.4,
-  openapi-spec-validator 0.9.0.
+- Python 3.11.16; FastAPI 0.165.0, Starlette 1.10.0, httpx 0.29.0,
+  Ruff 0.17.6, mypy 1.20.2, setuptools 79.0.1.
 - Есть неблокирующее предупреждение Starlette о deprecated использовании
   httpx в TestClient.
 
-Дополнительные проверки временными скриптами вне рабочего дерева:
+### MCP: graph-first и сверка источника
 
+- MCP доступен непосредственно review-агенту. До чтения SPA-кода выполнены
+  `search_graph(project="skynet", file_pattern="src/skynet_llm/signal/spa.py")`,
+  затем `get_code_snippet` для `SPAFiles` и `mount_frontend`.
+- `index_status`: root `/Users/zunk/Documents/projects/skynet`,
+  1322 nodes / 2730 edges, ready, indexed at `2026-11-29T01:49:35Z`.
+- `check_index_coverage` для SPA: `no_recorded_issue`, `metadata_match`,
+  generation matches. Это best-effort, не доказательство полноты индекса.
+- Индекс относится к root-проекту, не review-worktree. Поэтому отдельно
+  прочитан актуальный review-файл и проверено его побайтовое совпадение
+  с root-файлом. SHA256 обоих:
+  `d31797aa6e519dbef57dc797573ac1668a4beb4e9f484e7c8d29569da384aa49`.
+  Snippets совпадают с актуальной реализацией.
+
+### SPA/security regression
+
+Временный assert-based скрипт использовал TestClient и искусственную сборку,
+дважды: без `404.html` и с ним. Всё **PASS**:
+
+- GET/HEAD `/api`, `/api/`, `/api/v2/missing`, `/api//v2/missing`,
+  `/api%2fv2%2fmissing`, `/api/index.html`: 404 `application/json`;
+  GET-тело `{"detail":"Not Found"}`, HEAD-тело пустое.
+- В сборке намеренно созданы `api/index.html` и `api/v2/missing`;
+  они не обслуживаются вместо отсутствующего API.
+- GET/HEAD `/manager/dialogues/23?dialogue=188`: 200 `text/html`,
+  GET возвращает index, HEAD — пустое тело.
+- Зарегистрированный `/api/v2/health` возвращает исходный JSON.
+- Traversal `/../secret.txt`, `/%2e%2e/secret.txt`,
+  `/%2e%2e%2fsecret.txt`, `/assets/%2e%2e/%2e%2e/secret.txt`:
+  404, внешний файл не раскрывается.
+- Symlink на внешний файл с расширением и на внешний каталог: 404,
+  содержимое целей не раскрывается. Symlink на внешний файл без расширения:
+  index 200, не содержимое цели.
+- POST/OPTIONS deep-link: 405 JSON. Статический JS: 200 с JavaScript MIME.
 - TOML разобран через `tomllib`; YAML workflow — через `yaml.BaseLoader`.
   `signal`/`dev` зависимости объявлены корректно; явный
   `select = ["E4", "E7", "E9", "F"]` сохраняет стандартные правила Ruff,
   `extend-select = ["I"]` сохраняет проверку импортов.
 - Workflow содержит backend/frontend jobs, PR/push triggers и минимальное
   `permissions: contents: read`; опасных действий публикации не обнаружено.
-- При обычной сборке без `404.html` отсутствующие `/api`, `/api/`,
-  `/api/v2/missing`, `/api//v2/missing`, `/api%2fv2%2fmissing`:
-  **404 application/json**, не HTML. Зарегистрированный API не перекрывается.
-- Traversal: `/../secret.txt`, `/%2e%2e/secret.txt`,
-  `/%2e%2e%2fsecret.txt`, `/assets/%2e%2e/%2e%2e/secret.txt`.
-  Реальный файл-секрет размещён снаружи корня сборки: **утечки нет**, 404.
-- Symlink на внешний файл с расширением и symlink на внешний каталог:
-  **утечки нет**, 404. Symlink на внешний файл без расширения:
-  **утечки нет**, возвращён SPA index с 200, а не содержимое цели.
-- HEAD deep-link: 200 с пустым телом; HEAD missing API: 404 JSON с пустым
-  телом; POST/OPTIONS deep-link: 405 JSON, не SPA HTML.
-- Wheel собирался из временной копии `pyproject.toml` и `src`,
-  без изменения исходников; результат описан в замечании 1.
-- Наличие `404.html` воспроизвело замечание 2.
 
-Нынешний `test_outside_file_is_not_served` проверяет один encoded traversal,
-но не symlink. Другие варианты выше проверены отдельно, не добавлением кода.
+### Актуальный wheel из Git, не из загрязнённой копии worktree
+
+Временный Python-скрипт получил `git archive --format=tar` точного
+`af6db584b60ad443001397c668eb3d14e332aaeb`, распаковал во внешний каталог,
+затем выполнил shared Python:
+
+```sh
+python -m pip wheel --no-deps --no-build-isolation --wheel-dir <wheels> <archive-source>
+python -I -c '<wheel-import-check>' <absolute-wheel-path>
+```
+
+Второй процесс запускался из временного каталога; проверка:
+
+```python
+import sys
+sys.path.insert(0, sys.argv[1])
+import skynet_llm.signal
+import skynet_llm.signal.spa
+import skynet_llm.signal.dto
+for module in (skynet_llm.signal, skynet_llm.signal.spa, skynet_llm.signal.dto):
+    assert module.__file__.startswith(sys.argv[1] + "/"), module.__file__
+```
+
+Сборка, ZIP-проверка трёх файлов и импорт — **PASS**.
+Wheel: `skynet_cantry_llm-0.1.0-py3-none-any.whl`, 81153 bytes,
+SHA256 `9842ec2d33e493adb4378e953e4cd2376e638bac71348c77dba53285d844a425`.
+Рабочее дерево и shared editable не использовались как источник импортов.
+Standalone metadata дистрибутива `wheel` в venv отсутствует; это не помешало
+успешной сборке через setuptools.
 
 ## Pending и непроверенное
 
-- `contracts/openapi.yaml`, `frontend/package.json`,
-  `frontend/package-lock.json` отсутствуют на проверенном HEAD намеренно:
-  соответствующие модули в работе. Это **pending**, не самостоятельный дефект
-  подготовительного scope.
-- Полный GitHub Actions workflow не запускался. OpenAPI validation,
-  `npm ci`, frontend typecheck/test/build, Node 22, Ubuntu runner,
+- `contracts/openapi.yaml` теперь присутствует и локально валиден.
+  `frontend/package.json` и `frontend/package-lock.json` всё ещё отсутствуют:
+  frontend в работе, это **pending** вне данного scope.
+- Полный GitHub Actions workflow не запускался. `npm ci`,
+  frontend typecheck/test/build, Node 22, Ubuntu runner,
   caches и свежая установка всех extras в чистом окружении не проверены.
   Локальные зелёные команды не означают зелёный полный CI.
-- mypy всего будущего Signal backend не запускался: проверен только `spa.py`
-  по заданному scope.
+- Wheel smoke-check использует зависимости shared venv, не новую установку
+  зависимостей в чистом venv. Матрица всех допустимых версий не проверялась.
+- Будущие Signal backend-модули и серверный runtime не проверены.
 - Реальная React-сборка, браузерные E2E, итоговая интеграция API/контракта,
   RBAC, формулы отчётов, идемпотентность и весь M08 не принимались.
-- После исправлений нужна независимая перепроверка нового HEAD.
-  Полный M08 должен отдельно подтвердить другой агент на итоговом HEAD.
+- **Полный M08 должен отдельно подтвердить другой агент на итоговом HEAD.**
+  Настоящий PASS применим только к описанной подготовительной инфраструктуре.
