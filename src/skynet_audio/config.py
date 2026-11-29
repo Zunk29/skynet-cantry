@@ -1,9 +1,11 @@
 """Validated audio settings; all paths are relative to the config file."""
 
 import json
+import os
 from pathlib import Path
 from typing import Annotated
 
+from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
@@ -58,9 +60,16 @@ def load_config(path: Path) -> AudioConfig:
     config = AudioConfig.model_validate(
         json.loads(path.read_text(encoding="utf-8-sig"))
     )
+    vosk_model = os.environ.get("SKYNET_VOSK_MODEL")
+    env_path = Path.cwd() / ".env"
+    if vosk_model is None and env_path.is_file():
+        vosk_model = dotenv_values(
+            env_path, encoding="utf-8-sig", interpolate=False
+        ).get("SKYNET_VOSK_MODEL")
+    model_path = (vosk_model or "").strip() or config.vosk_model
     return config.model_copy(
         update={
             "data_dir": str((path.parent / config.data_dir).resolve()),
-            "vosk_model": str((path.parent / config.vosk_model).resolve()),
+            "vosk_model": str((path.parent / model_path).resolve()),
         }
     )

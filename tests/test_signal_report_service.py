@@ -7,6 +7,8 @@ import unittest
 from dataclasses import replace
 from datetime import date, timedelta
 
+from signal_test_data import create_access_test_data
+
 from skynet_llm.presentation import TxtAnalysis
 from skynet_llm.signal import dto
 from skynet_llm.signal.catalog import AccessPolicy, Account
@@ -19,7 +21,7 @@ from skynet_llm.signal.domain import (
     WorkSessionRecord,
 )
 from skynet_llm.signal.errors import AppError
-from skynet_llm.signal.fixtures import CURRENT_DISPATCH_ID, create_demo_data
+from skynet_llm.signal.fixtures import CURRENT_DISPATCH_ID
 from skynet_llm.signal.ports import (
     DialogueAttributes,
     Repository,
@@ -107,7 +109,7 @@ def save_teaching_analysis(
 
 class ReportServiceTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.data = create_demo_data()
+        self.data = create_access_test_data(2, 3, 4, 5)
         self.repo, self.catalog = self.data.repository, self.data.catalog
         self.policy = AccessPolicy(self.repo, self.catalog)
         self.clock = FrozenClock()

@@ -12,6 +12,8 @@ from time import monotonic
 from typing import Any, cast
 from unittest.mock import patch
 
+from signal_test_data import create_access_test_data
+
 from skynet_llm.contracts import Transcript
 from skynet_llm.signal import dto
 from skynet_llm.signal.analysis import (
@@ -25,7 +27,6 @@ from skynet_llm.signal.clock import DEMO_NOW, FrozenClock, day_bounds
 from skynet_llm.signal.demo_audio import make_demo_wav
 from skynet_llm.signal.domain import SummaryRecord
 from skynet_llm.signal.errors import AppError
-from skynet_llm.signal.fixtures import create_demo_data
 from skynet_llm.signal.import_sources import ParsedSegment, TranscriptionResult
 from skynet_llm.signal.imports import ImportJobStore, ImportService
 from skynet_llm.signal.work import WorkSessionService
@@ -150,7 +151,7 @@ class SubmittedTransport:
 
 class SignalImportTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.data = create_demo_data()
+        self.data = create_access_test_data()
         self.repo = self.data.repository
         self.policy = AccessPolicy(self.repo, self.data.catalog)
         self.accounts = {a.id: a for a in self.data.accounts}

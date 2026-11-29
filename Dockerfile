@@ -27,16 +27,15 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && pip install -r /tmp/requirements.txt
 
 FROM app-deps AS stt-deps
+ARG PYTORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg libgomp1 libportaudio2 \
     && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128 \
-    && python -c "import tomllib,pathlib; p=tomllib.loads(pathlib.Path('/tmp/project/pyproject.toml').read_text()); e=p['project']['optional-dependencies']; pathlib.Path('/tmp/stt-requirements.txt').write_text('\n'.join(e['audio'] + e['stt']))" \
-    && pip install -r /tmp/stt-requirements.txt \
+    python -c "import tomllib,pathlib; p=tomllib.loads(pathlib.Path('/tmp/project/pyproject.toml').read_text()); e=p['project']['optional-dependencies']; pathlib.Path('/tmp/torch-requirements.txt').write_text('\n'.join(r for r in e['stt'] if r.startswith(('torch==', 'torchaudio==')))); pathlib.Path('/tmp/stt-requirements.txt').write_text('\n'.join(e['audio'] + e['stt']))" \
+    && pip install --index-url "$PYTORCH_INDEX_URL" -r /tmp/torch-requirements.txt \
+    && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/stt-requirements.txt \
     && pip check
-# CTranslate2 loads cuBLAS/cuDNN directly; the CUDA wheels already supply them.
-ENV LD_LIBRARY_PATH=/usr/local/lib/python3.12/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.12/site-packages/nvidia/cudnn/lib:/usr/local/lib/python3.12/site-packages/nvidia/cuda_runtime/lib:/usr/local/lib/python3.12/site-packages/torch/lib
 
 FROM app-deps AS app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
@@ -62,4 +61,4 @@ COPY audio-config.json pyproject.toml ./
 RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps .
 USER skynet
 EXPOSE 9000
-CMD ["skynet-stt", "--host", "0.0.0.0", "--device", "cuda", "--model", "medium", "--batch-size", "1"]
+CMD ["skynet-stt", "--host", "0.0.0.0", "--device", "cpu", "--batch-size", "1"]

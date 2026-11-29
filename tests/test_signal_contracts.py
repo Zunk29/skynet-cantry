@@ -503,6 +503,9 @@ class SignalContractTests(unittest.TestCase):
         required = {
             ("/demo/accounts", "get"),
             ("/demo/session", "post"),
+            ("/login", "post"),
+            ("/runtime/managers/{id}/password", "post"),
+            ("/runtime/managers/{id}/deactivate", "post"),
             ("/me", "get"),
             ("/me/work", "get"),
             ("/me/work-sessions/{id}/dialogues", "get"),
@@ -538,13 +541,15 @@ class SignalContractTests(unittest.TestCase):
         for path, methods in paths.items():
             for operation in methods.values():
                 ids.append(operation["operationId"])
-                if path.startswith("/demo/"):
+                if path.startswith("/demo/") or path == "/login":
                     self.assertEqual(operation["security"], [])
                 else:
                     self.assertIn("401", operation["responses"])
                     if operation["x-roles"] != ["manager", "supervisor"]:
                         self.assertIn("403", operation["responses"])
         self.assertEqual(len(ids), len(set(ids)))
+        self.assertIn("429", paths["/login"]["post"]["responses"])
+        self.assertIn("503", paths["/imports"]["post"]["responses"])
         self.assertIn("202", paths["/imports"]["post"]["responses"])
         self.assertIn(
             "multipart/form-data", paths["/imports"]["post"]["requestBody"]["content"]

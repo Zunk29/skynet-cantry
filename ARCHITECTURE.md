@@ -34,7 +34,7 @@ skynet-analyze visit.txt --category red --source-coverage complete `
 
 ## Настройка модели и проверки
 
-`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` берутся из окружения, затем из .env текущего каталога. Совместимый Chat Completions API получает весь доступный текст и JSON Schema. При отсутствии всех трёх значений сохраняется прежний локальный CodexTransport.
+`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` берутся из окружения, затем из `.env` текущего каталога. Совместимый Chat Completions API получает весь доступный текст и JSON Schema. При отсутствии всех трёх значений используется Codex CLI с моделью из `SKYNET_CODEX_MODEL`. Модели записи и распознавания описаны в [настройках аудиомодуля](docs/audio.md#4-настройте-доступ-и-устройство).
 
 ```powershell
 python -m unittest discover -s tests -v

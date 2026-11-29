@@ -14,7 +14,7 @@ class DeploymentTests(unittest.TestCase):
                 engine = Mock(model_name="test", device="cpu")
                 with (
                     patch.object(server.shutil, "which", return_value="ffmpeg"),
-                    patch.object(server, "WhisperEngine", return_value=engine),
+                    patch.object(server, "GigaAMEngine", return_value=engine),
                     patch.object(server, "ThreadingHTTPServer") as http,
                 ):
                     instance = http.return_value.__enter__.return_value

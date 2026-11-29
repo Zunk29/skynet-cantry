@@ -3,6 +3,7 @@
 import unittest
 from datetime import date
 
+from signal_test_data import create_access_test_data
 from test_signal_storage import analysis_record, daily_content, summary_record
 
 from skynet_llm.signal import dto
@@ -16,12 +17,12 @@ from skynet_llm.signal.catalog import (
 )
 from skynet_llm.signal.domain import WorkSessionRecord
 from skynet_llm.signal.errors import AppError
-from skynet_llm.signal.fixtures import CURRENT_DISPATCH_ID, create_demo_data
+from skynet_llm.signal.fixtures import CURRENT_DISPATCH_ID
 
 
 class AccessTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.data = create_demo_data()
+        self.data = create_access_test_data(2, 24)
         self.repository = self.data.repository
         self.catalog = self.data.catalog
         self.policy = AccessPolicy(self.repository, self.catalog)
@@ -45,7 +46,6 @@ class AccessTests(unittest.TestCase):
         self.assert_status(401, self.auth.resolve, None)
         self.auth.revoke(token)
         self.assert_status(401, self.auth.me, token)
-        self.assertEqual(len(self.auth.accounts().items), 26)
 
     def test_foreign_and_absent_ids_same_404(self) -> None:
         self.assertEqual(self.policy.session(self.manager, "101").manager_id, "1")

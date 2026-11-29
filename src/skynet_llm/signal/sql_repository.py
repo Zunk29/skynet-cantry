@@ -190,10 +190,19 @@ class SQLRepository(MemoryRepository):
             return super().find_dialogue_by_source(source_message_id)
 
     def state(self, key, default=None):
-        with self.lock, Session(self.engine) as session:
-            value = session.get(SignalState, key)
-            return deepcopy(value.payload) if value else deepcopy(default)
+        with self.lock:
+            if self._session is not None:
+                value = self._session.get(SignalState, key)
+            else:
+                with Session(self.engine) as session:
+                    value = session.get(SignalState, key)
+            return deepcopy(value.payload) if value is not None else deepcopy(default)
 
     def set_state(self, key, payload):
-        with self.lock, Session(self.engine) as session, session.begin():
-            session.merge(SignalState(key=key, payload=payload))
+        with self.lock:
+            row = SignalState(key=key, payload=payload)
+            if self._session is not None:
+                self._session.merge(row)
+                return
+            with Session(self.engine) as session, session.begin():
+                session.merge(row)

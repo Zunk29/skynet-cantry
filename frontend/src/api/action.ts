@@ -6,9 +6,17 @@ export function useAction<T>(context: string) {
   const active = useRef<AbortController | null>(null);
   const current = useRef(context);
   current.current = context;
-  const [state, setState] = useState<{ context: string; loading: boolean; data?: T; error?: Error }>({ context, loading: false });
+  const [state, setState] = useState<{
+    context: string;
+    loading: boolean;
+    data?: T;
+    error?: Error;
+  }>({ context, loading: false });
   useEffect(() => {
-    return () => { active.current?.abort(); active.current = null; };
+    return () => {
+      active.current?.abort();
+      active.current = null;
+    };
   }, [context]);
   async function run(action: (signal: AbortSignal) => Promise<T>) {
     active.current?.abort();
@@ -23,10 +31,15 @@ export function useAction<T>(context: string) {
       }
     } catch (error) {
       if (!controller.signal.aborted && current.current === context && !isAbort(error)) {
-        setState({ context, loading: false, error: error instanceof Error ? error : new Error('Ошибка сети') });
+        setState({
+          context,
+          loading: false,
+          error: error instanceof Error ? error : new Error('Ошибка сети'),
+        });
       }
     }
   }
-  const visible: { loading: boolean; data?: T; error?: Error } = state.context === context ? state : { loading: false };
+  const visible: { loading: boolean; data?: T; error?: Error } =
+    state.context === context ? state : { loading: false };
   return { ...visible, run };
 }

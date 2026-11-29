@@ -1,8 +1,31 @@
-# Локальный аудиомодуль SkyNet
+# Аудиомодуль SkyNet
 
-Модуль постоянно слушает один микрофон. Vosk обнаруживает приветствие и открывает WAV с предысторией 5 секунд. Подтверждённое «до свидания» и 3 секунды отсутствия речи закрывают визит. Отдельный worker передаёт WAV в локальный WhisperX API, получает текст с голосами, сопоставляет менеджера с зарегистрированным профилем и вызывает существующий `analyze_txt()`.
+## Windows-клиент записи
 
-Это реализация для пилота. Качество русской речи и пороги узнавания необходимо проверить на вашем микрофоне. Пропущенное приветствие означает пропущенный автоматический старт; пропущенное прощание может объединить визиты. Команды ручной записи и проверки доступны ниже.
+На рабочем компьютере нужен Python 3.12 x64 и доступ к микрофону.
+Установите только зависимости захвата; STT, Docker и ключи моделей
+настраиваются на [Linux-сервере](docker.md).
+
+```powershell
+py -3.12 -m venv .venv-audio
+.\.venv-audio\Scripts\python.exe -m pip install -e '.[audio]'
+.\.venv-audio\Scripts\python.exe scripts/download_vosk.py
+.\.venv-audio\Scripts\skynet-audio.exe devices
+```
+
+Из корня проекта запустите `scripts/start_windows_client.ps1 -Capture`
+после [подключения к серверу](docker.md#подключение-windows-клиента).
+Запись управляется приветствием и прощанием или вручную (`s` / `e` + Enter).
+WAV лежит в `.local/audio/visits/<visit_id>/audio.wav`. Руководитель
+выбирает его в браузере в материалах открытой смены и указывает время визита.
+
+## Автономный аудиомодуль
+
+Модуль постоянно слушает один микрофон. Vosk обнаруживает приветствие и открывает WAV с предысторией 5 секунд. Подтверждённое «до свидания» и 3 секунды отсутствия речи закрывают визит. Отдельный worker передаёт WAV в локальный STT API, получает текст с голосами, сопоставляет менеджера с зарегистрированным профилем и вызывает существующий `analyze_txt()`.
+
+Ниже описан автономный запуск для разработки и приёмки, когда захват и
+обработка используют один каталог. Качество речи и пороги сопоставления
+профиля проверяются на используемом микрофоне.
 
 ## Конфигурация STT
 
@@ -10,25 +33,25 @@
 |---|---|
 | Триггеры | `vosk-model-small-ru-0.22`, обычное распознавание, поиск последовательностей слов |
 | Контроль пауз | WebRTC VAD, режим 2, кадры 20 мс |
-| Итоговый STT | WhisperX 3.8.6, Whisper `large-v3`, принудительно `ru`, без перевода |
-| Alignment | `jonatasgrosman/wav2vec2-large-xlsr-53-russian`, CPU |
+| Итоговый STT | GigaAM v3 (`v3_e2e_rnnt`), русский текст и временные метки слов |
+| Выделение речи для STT | GigaAM VAD (`vad`) |
 | Говорящие | `pyannote/speaker-diarization-community-1`, от 1 до 4 голосов |
 | Узнавание | Embeddings Community-1, нормализованный cosine similarity, явная регистрация |
-| CUDA | ASR FP16, batch 4; pyannote на CUDA, alignment на CPU |
-| Без CUDA | ASR INT8, batch 1; остальные стадии на CPU |
+| CUDA | GigaAM и pyannote на GPU, batch 4 при локальном запуске |
+| Без CUDA | GigaAM и pyannote на CPU, batch 1 |
 
-Не ограничиваем диаризацию строго двумя участниками: третий голос должен вызвать проверку, а не автоматически стать клиентом. Модель `large-v3` выбрана для качества; `large-v3-turbo` и `medium` доступны для сравнения скорости. После обновления весов/версии pyannote зарегистрируйте голоса заново: модель профиля включает commit скачанного Community-1 и версию pyannote.
+Не ограничиваем диаризацию строго двумя участниками: третий голос должен вызвать проверку, а не автоматически стать клиентом. По умолчанию используется `v3_e2e_rnnt`. Для сравнения можно выбрать `v3_e2e_ctc`. После обновления весов/версии pyannote зарегистрируйте голоса заново: модель профиля включает commit скачанного Community-1 и версию pyannote.
 
-## Требования к другому ПК
+## Требования к машине
 
-- Windows 10/11 x64 или Linux x86_64, **Python 3.12 x64**. Для этого STT не используйте Python 3.14. macOS в этом окружении не проверялась.
-- Для рекомендуемого GPU-варианта: NVIDIA, совместимый с CUDA 12.8 драйвер, ориентир 12 GB VRAM и 16–32 GB RAM. Это запас для пилота, не измеренный минимальный порог. При нехватке памяти уменьшите batch до 1. Если не хватает и тогда — CPU или меньшая модель.
-- Без NVIDIA запуск возможен на CPU, но обработка `large-v3` может отставать от записи. WAV сохраняются, очередь обрабатывается последовательно.
+- Для нативного STT используйте **Python 3.12** на Windows x64, Linux x64/ARM64 или macOS на Apple Silicon. Контейнерный запуск описан в [docs/docker.md](docker.md).
+- NVIDIA необязательна. Для ускорения на GPU нужен совместимый с CUDA 12.8 драйвер. Ориентир для пилота — 12 GB VRAM и 16–32 GB RAM. При нехватке памяти уменьшите batch до 1.
+- Без NVIDIA запуск возможен на CPU, но обработка записи может отставать от записи. WAV сохраняются, очередь обрабатывается последовательно.
 - Свободное место для Python-зависимостей, кеша моделей и аудио. PCM16 mono 16 kHz занимает примерно 1.92 MB/мин, или 115 MB/час записанных визитов.
 - Микрофон должен открываться как mono 16 kHz через PortAudio. При отказе выберите другое устройство/host API из `devices`, проверьте драйвер и разрешение Windows на микрофон для настольных приложений. Автоматического ресэмплинга в модуле нет.
 - Интернет на первом запуске для пакетов и моделей, Hugging Face аккаунт с доступом к Community-1. Для LLM — существующие настройки проекта либо отдельный локальный LLM-сервер.
 
-Исходные инструкции: [WhisperX](https://github.com/m-bain/whisperX), [PyTorch 2.8](https://pytorch.org/get-started/previous-versions/), [FFmpeg](https://ffmpeg.org/download.html), [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
+Исходные инструкции: [GigaAM](https://github.com/salute-developers/GigaAM), [PyTorch 2.8](https://pytorch.org/get-started/previous-versions/), [FFmpeg](https://ffmpeg.org/download.html), [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
 
 ## 1. Перенесите локальную версию проекта
 
@@ -47,7 +70,7 @@ sudo apt-get update
 sudo apt-get install python3.12-venv ffmpeg libportaudio2
 ```
 
-FFmpeg 6 из Ubuntu 24.04 подходит TorchCodec. `ffmpeg -version` должен работать в том же терминале, где запускается STT. GPU-вариант требует доступного `nvidia-smi` и библиотек CUDA/cuDNN для CTranslate2; при проблемах следуйте инструкции GPU в faster-whisper. Одной установки CUDA Toolkit недостаточно, если динамические библиотеки не находятся загрузчиком.
+FFmpeg 6 из Ubuntu 24.04 подходит TorchCodec. `ffmpeg -version` должен работать в том же терминале, где запускается STT. Для GPU-варианта проверьте `nvidia-smi` и установите PyTorch из индекса CUDA 12.8.
 
 ## 3. Создайте окружение
 
@@ -63,13 +86,13 @@ py -3.12 -m venv .venv
 NVIDIA:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
+.\.venv\Scripts\python.exe -m pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128
 ```
 
 CPU:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
+.\.venv\Scripts\python.exe -m pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 ```
 
 Затем:
@@ -79,16 +102,25 @@ CPU:
 .\.venv\Scripts\python.exe scripts/download_vosk.py
 ```
 
-**Linux:**
+**Linux, CPU:**
 
 ```bash
 python3.12 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
-# NVIDIA; для CPU замените cu128 на cpu в URL:
-.venv/bin/python -m pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
-.venv/bin/python -m pip install -e '.[audio,stt]'
+.venv/bin/python -m pip install -e '.[audio,stt]' --extra-index-url https://download.pytorch.org/whl/cpu
 .venv/bin/python scripts/download_vosk.py
 ```
+
+Для CUDA на Linux x64 используйте ту же команду предварительной установки
+PyTorch с индексом `cu128`, что указана для Windows, заменив путь к Python
+на `.venv/bin/python`. На Linux ARM64 используются PyTorch 2.11 и TorchCodec
+0.13: для предыдущей пары нет CPU-пакета TorchCodec на этой платформе.
+
+**macOS на Apple Silicon:** установите Python 3.12 и FFmpeg, добавьте
+в `PATH` его `bin` и установите `.[stt]` из обычного PyPI. TorchCodec 0.7
+поддерживает shared FFmpeg 4–7. С FFmpeg 8 pyannote может предупредить о
+недоступном встроенном декодере; STT передаёт pyannote уже декодированный
+сигнал. Для микрофона нужны `.[audio]` и разрешение macOS на запись.
 
 `download_vosk.py` скачивает архив с сайта Vosk и проверяет фиксированный SHA256 перед распаковкой. Наличие папки модели не доказывает её целостность; при неудачной ручной распаковке удалите эту папку и повторите скачивание.
 
@@ -110,17 +142,30 @@ python3.12 -m venv .venv
 .\.venv\Scripts\skynet-audio.exe devices
 ```
 
-В `audio-config.json` задайте `device` как числовой ID подходящего входа или уникальную часть имени. `null` использует системный вход по умолчанию. Можно задать `shift_id`. Пути `data_dir` и `vosk_model` отсчитываются от папки конфигурации. Секреты в JSON не храните.
+Модели выбираются в локальном `.env` в корне проекта.
+
+| Переменная | Что выбирает |
+|---|---|
+| `LLM_MODEL` | Модель Chat Completions при заполненных `LLM_BASE_URL` и `LLM_API_KEY` |
+| `SKYNET_CODEX_MODEL` | Модель Codex CLI при пустых `LLM_*` |
+| `SKYNET_VOSK_MODEL` | Путь к распакованной модели для голосовых триггеров. При пустом значении используется `vosk_model` из JSON |
+| `SKYNET_STT_MODEL` | Одновыходная модель GigaAM ASR, например `v3_e2e_rnnt` (по умолчанию), `v3_e2e_ctc` или путь к доверенному чекпойнту |
+| `SKYNET_STT_VAD_MODEL` | Модель GigaAM для выделения речи. По умолчанию `vad` |
+| `SKYNET_DIARIZATION_MODEL`, `SKYNET_DIARIZATION_REVISION` | Репозиторий и ревизия модели диаризации |
+
+При обновлении существующего окружения задайте `SKYNET_STT_MODEL=v3_e2e_rnnt` и удалите устаревшую строку `SKYNET_STT_ALIGNMENT_MODEL`. Переменные процесса имеют приоритет над `.env`. Параметр `--model` имеет приоритет над `SKYNET_STT_MODEL`. После смены моделей перезапустите соответствующий процесс. При смене модели или ревизии диаризации зарегистрируйте голоса заново.
+
+В `audio-config.json` задайте `device` как числовой ID подходящего входа или уникальную часть имени. `null` использует системный вход по умолчанию. Можно задать `shift_id`. Относительные пути `data_dir` и модели Vosk отсчитываются от папки JSON-конфигурации. Секреты храните в локальном `.env`.
 
 ## 5. Запустите STT и зарегистрируйте менеджера
 
 В первом терминале:
 
 ```powershell
-.\.venv\Scripts\skynet-stt.exe --device cuda --model large-v3 --batch-size 4
+.\.venv\Scripts\skynet-stt.exe --device cuda --batch-size 4
 ```
 
-Для CPU используйте `--device cpu --model large-v3`; для быстрого пробного запуска — `--device cpu --model medium`. Первая загрузка моделей может занять несколько минут. Сообщение `STT готов` означает, что модели загружены. Проверка без токена: `Invoke-RestMethod http://127.0.0.1:9000/health`. Если токен задан, добавьте `-Headers @{Authorization="Bearer <ваш токен>"}`.
+Для CPU используйте `--device cpu` вместо `--device cuda`. Без аргумента сервер автоматически выбирает CUDA при доступности, иначе CPU. Первая загрузка моделей может занять несколько минут. Сообщение `STT готов` означает, что модели загружены. Проверка без токена: `Invoke-RestMethod http://127.0.0.1:9000/health`. Если токен задан, добавьте `-Headers @{Authorization="Bearer <ваш токен>"}`.
 
 Во втором терминале из той же папки:
 
@@ -199,13 +244,45 @@ R002 | ПОСЕТИТЕЛЬ | @2900-6100 | Хочу узнать про подк
 
 ## Работа без интернета и резервная копия
 
-После первого успешного распознавания все используемые модели должны находиться в кеше. Для проверки отключите сеть, добавьте `HF_HUB_OFFLINE=1` и `TRANSFORMERS_OFFLINE=1` в `.env`, перезапустите STT и выполните реальную транскрибацию. Кеш Hugging Face обычно находится в домашней `.cache/huggingface`, Torch Hub — `.cache/torch`; расположение меняется через переменные окружения. Проверяйте также локальность LLM.
+После первого успешного распознавания все используемые модели должны находиться в кеше. Для проверки отключите сеть, добавьте `HF_HUB_OFFLINE=1` в `.env`, перезапустите STT и выполните реальную транскрибацию. Кеш Hugging Face обычно находится в домашней `.cache/huggingface`, а GigaAM сохраняет веса ASR и VAD в `.cache/gigaam`. Проверяйте также локальность LLM.
 
 При переносе без интернета нужны заранее скачанные Python wheels для ОС/версии Python целевого ПК и оба кеша, а не только архив исходников. Базовая инструкция выше предполагает интернет при установке.
 
 Для резервной копии остановите оба процесса, скопируйте `data_dir` целиком, конфиг и защищённый `.env`. Голосовые векторы, записи и тексты остаются локальными рабочими данными. Они исключены из Git через `.local`; если меняете `data_dir`, выбирайте папку вне репозитория.
 
 ## Проверки и лицензии
+
+### Прогон с реальными моделями
+
+Запускайте скрипт тем же Python, в который установили `.[stt]`.
+Используйте WAV PCM16 mono 16 kHz. Для короткого одноголосого WAV укажите
+точный ожидаемый текст: скрипт сравнит слова без учёта регистра и пунктуации,
+выведет интервалы каждого слова и проверит их порядок и границы. Для этого
+шага доступ к Community-1 не нужен.
+
+```bash
+python scripts/smoke_stt.py asr .local/short.wav --expected 'Сегодня хорошая погода.'
+```
+
+Для проверки диалога запустите `skynet-stt` с доступом к Community-1. Подайте
+два отдельных WAV: диалог с чередованием двух голосов и образец только одного
+из них с не менее чем 10 секундами распознанной речи. Укажите в секундах точки
+**внутри** реплик каждого участника по эталону записи; числа ниже — пример.
+
+```bash
+python scripts/smoke_stt.py pipeline .local/dialogue.wav \
+  --enrollment .local/enrollment.wav --manager-at 4 19 --visitor-at 12 24
+```
+
+Скрипт проверяет `/health`, регистрирует образец через `/transcribe`, подаёт
+диалог штатному worker и сверяет роли в указанных точках. Worker должен
+сохранить разбитые реплики и статус `needs_review` для записи с ручной границей.
+Скрипт печатает реплики для сверки с аудио. Очередь и профиль временные, БД и
+LLM для этой проверки не нужны. `--config` позволяет выбрать URL STT и пороги
+сопоставления; `--device cuda` требует CUDA в ответе `/health`.
+Для запуска в контейнере см. [проверку STT и worker](docker.md#приёмка-stt-и-worker).
+
+### Автоматические тесты
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install ruff==0.11.13
@@ -216,9 +293,9 @@ R002 | ПОСЕТИТЕЛЬ | @2900-6100 | Хочу узнать про подк
 
 Тесты проверяют состояния, буфер, восстановление WAV, роли, голосовые совпадения, сетевой контракт и сохранение этапов без загрузки больших моделей и реальных обращений к LLM. Они не измеряют WER/DER и не заменяют проверку микрофона. Перед пилотом прогоните реальные консультации, пропущенные фразы, шум и похожие голоса.
 
-При подготовке этой версии дополнительно установлены настоящие Vosk/WebRTC VAD и WhisperX 3.8.6, загружена русская small-модель, обработан двухсекундный PCM-поток тишины, проверены импорты и сигнатуры WhisperX. HTTP-передача WAV проверена через настоящий локальный сервер с подставным движком. Полная транскрибация `large-v3 + Community-1`, CUDA и физический микрофон в среде разработки не проверены: здесь нет PortAudio/FFmpeg и настроенного доступа к gated-модели. Эти шаги остаются обязательной приёмкой на целевом ПК.
+HTTP-передача WAV и объединение временных меток GigaAM с разметкой Community-1 покрыты тестами с подставными моделями. При смене модели отдельно проверяйте реальное распознавание, разделение голосов и скорость на целевом ПК.
 
-Код WhisperX — BSD-2-Clause, Whisper — MIT, Vosk/русская small-модель — Apache-2.0, русский aligner — Apache-2.0, pyannote.audio — MIT, веса Community-1 — CC BY 4.0. WebRTC VAD и Python-обёртка имеют отдельные BSD/MIT notices. Соблюдайте лицензии конкретных распространяемых пакетов и атрибуцию моделей: [Whisper](https://github.com/openai/whisper), [Vosk](https://alphacephei.com/vosk/models), [aligner](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-russian), [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
+Код GigaAM и pyannote.audio распространяется под MIT. Веса Community-1 — CC BY 4.0. Vosk и русская small-модель — Apache-2.0. Лицензии и атрибуция: [GigaAM](https://github.com/salute-developers/GigaAM), [Vosk](https://alphacephei.com/vosk/models), [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
 
 Пакет не использует emotion2vec, внешнюю очередь, MCP или новую LLM-логику. Для интеграции в код доступны `Recorder`, `Transcription`, `process_visit()` и существующий `analyze_txt()`; локальный HTTP API принимает бинарный WAV: `POST /transcribe`, `Content-Type: audio/wav`, `Content-Length`, необязательный `Authorization: Bearer ...`; состояние — `GET /health`.
 

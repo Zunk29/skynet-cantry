@@ -16,10 +16,15 @@ npm run dev
 
 ```sh
 npm run typecheck
+npm run format:check
 npm test
 npm run build
 npm run e2e
 ```
+
+`npm run format` форматирует исходники фронтенда, браузерные тесты и
+встроенный просмотрщик цитат. Сгенерированный API-клиент обновляется командой
+`npm run generate:api`.
 
 `generate:api` обновляет отслеживаемый `src/api/generated.ts` из принятого
 `../contracts/openapi.yaml`. DTO не редактируются вручную.

@@ -1,4 +1,4 @@
-"""Adapters to the existing WhisperX service and validated LLM analyzer."""
+"""Adapters to the existing STT service and validated LLM analyzer."""
 
 import os
 import subprocess
@@ -58,7 +58,7 @@ class ProductionAnalysisAdapter(LocalAnalysisAdapter):
     """Analyze available speech even when speaker roles remain uncertain."""
 
 
-class WhisperTranscriber:
+class STTTranscriber:
     def transcribe(self, data, *, media_format):
         with TemporaryDirectory(prefix="signal-audio-") as directory:
             source = Path(directory) / ("source." + media_format)

@@ -557,7 +557,9 @@ class ReportsService:
             snap = self.repo.snapshot()
             allowed = self.policy.allowed_sessions(account, snap)
             owned = tuple(s for s in allowed if s.manager_id == manager_id)
-            if manager_id not in snap.managers or not owned:
+            if manager_id not in snap.managers or (
+                not owned and not account.global_supervisor
+            ):
                 raise not_found()
             if query.dispatch_id is not None:
                 linked = self.policy.dispatch_sessions(account, query.dispatch_id, snap)

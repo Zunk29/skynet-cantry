@@ -165,6 +165,16 @@ class MemoryRepository:
             self._validate()
         return deepcopy(value)
 
+    def update_manager(self, record: ManagerRecord) -> None:
+        with self.atomic():
+            old = self.snapshot().managers.get(record.id)
+            if old is None:
+                raise not_found()
+            if old.external_id != record.external_id:
+                raise conflict()
+            self._tables["managers"][record.id] = self._copy_record(record)
+            self._validate()
+
     def update_session(self, record: WorkSessionRecord) -> WorkSessionRecord:
         with self.atomic():
             value = cast(WorkSessionRecord, self._copy_record(record))

@@ -11,8 +11,23 @@ dependencies = ["httpx>=0.28,<1", "pydantic>=2.12,<3", "python-dotenv>=1,<2", "S
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2,<4"]
-audio = ["vosk==0.3.45", "sounddevice==0.5.6", "webrtcvad-wheels==2.0.14.post1"]
-stt = ["whisperx==3.8.6"]
+audio = [
+    "vosk==0.3.45; sys_platform != 'darwin'",
+    "vosk==0.3.44; sys_platform == 'darwin'",
+    "sounddevice==0.5.6",
+    "webrtcvad-wheels==2.0.14.post1",
+]
+stt = [
+    "gigaam[torch] @ https://codeload.github.com/salute-developers/GigaAM/tar.gz/e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
+    "pyannote-audio==4.1.1",
+    "torch==2.8.0; sys_platform != 'linux' or platform_machine != 'aarch64'",
+    "torchaudio==2.8.0; sys_platform != 'linux' or platform_machine != 'aarch64'",
+    "torchcodec==0.7.0; sys_platform != 'linux' or platform_machine != 'aarch64'",
+    # Linux ARM64 CPU wheels start at TorchCodec 0.13, which needs PyTorch >=2.11.
+    "torch==2.11.0; sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "torchaudio==2.11.0; sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "torchcodec==0.13.0+cpu; sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
 signal = [
     "fastapi>=0.115,<1",
     "uvicorn>=0.30,<1",

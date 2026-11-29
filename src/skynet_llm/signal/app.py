@@ -34,6 +34,7 @@ from .http_support import (
     RequestBoundary,
     error_response,
     install_error_handlers,
+    replace_session,
     request_id,
 )
 from .import_sources import ImportSourceError, TranscriptionAdapter
@@ -135,11 +136,11 @@ def create_services(
         from skynet_llm.transport import configured_transport
 
         from .durable_imports import DurableImportService
-        from .real_adapters import ProductionAnalysisAdapter, WhisperTranscriber
+        from .real_adapters import ProductionAnalysisAdapter, STTTranscriber
 
         importer = DurableImportService
         analysis_adapter = ProductionAnalysisAdapter(configured_transport())
-        transcriber = WhisperTranscriber()
+        transcriber = STTTranscriber()
     else:
         importer = ImportService
         analysis_adapter = TeachingAnalysisAdapter()
@@ -184,9 +185,9 @@ def create_services(
         source="production" if production else "demo",
     )
     if production:
-        from .production import ProductionAuth
+        from .production_auth import ProductionAuth
 
-        auth: DemoSessionService = ProductionAuth(repository, data.accounts)
+        auth: DemoSessionService = ProductionAuth(repository, clock)
     else:
         auth = DemoSessionService(repository, data.accounts)
     return Services(
@@ -314,6 +315,8 @@ def create_app(
         operation_id="listDemoAccounts",
     )
     def accounts(request: Request, cursor: str | None = None, limit: Limit = 50):
+        if production:
+            raise AppError(404, dto.ErrorCode.NOT_FOUND, "Объект не найден")
         return paginate(
             services.auth.accounts(),
             request,
@@ -328,22 +331,10 @@ def create_app(
         operation_id="createDemoSession",
     )
     def sign_in(body: dto.DemoSessionRequest, request: Request, response: Response):
-        token, me = (
-            services.auth.create(body.account_id, body.password)
-            if production
-            else services.auth.create(body.account_id)
-        )
-        old = request.cookies.get(SESSION_COOKIE)
-        if old:
-            services.auth.revoke(old)
-        response.set_cookie(
-            SESSION_COOKIE,
-            token,
-            httponly=True,
-            samesite="lax",
-            secure=request.url.scheme == "https",
-            path="/",
-        )
+        if production:
+            raise AppError(404, dto.ErrorCode.NOT_FOUND, "Объект не найден")
+        token, me = services.auth.create(body.account_id)
+        replace_session(services.auth, request, response, token)
         return me
 
     @app.get("/api/v2/me", response_model=dto.Me, operation_id="getMe")
@@ -706,7 +697,7 @@ def create_app(
         idempotency_key: str = Header(alias="Idempotency-Key"),
     ):
         services.policy.require_supervisor(account)
-        async with request.form() as form:
+        async with request.form(max_files=1, max_fields=3) as form:
             session_id = str(form.get("workSessionId", ""))
             services.policy.session(account, session_id)
             upload = form.get("file")
@@ -714,19 +705,7 @@ def create_app(
                 raise AppError(422, dto.ErrorCode.INVALID_CONTENT, "Нужен файл")
             source_at = form.get("sourceOccurredAt")
             filename = upload.filename or ""
-            content = await upload.read()
-            if filename.lower().endswith(".zip"):
-                from .archive import unpack_visits
-                from .real_adapters import WhisperTranscriber
-
-                content = await run_in_threadpool(
-                    unpack_visits,
-                    content,
-                    str(source_at) if source_at else None,
-                    mode=str(form.get("archiveMode", "text")),
-                    transcriber=WhisperTranscriber() if production else None,
-                )
-                filename = "archive.json"
+            content = await upload.read(config.max_upload_bytes + 1)
             job = await run_in_threadpool(
                 services.imports.create,
                 account,
@@ -735,8 +714,10 @@ def create_app(
                 content,
                 idempotency_key,
                 str(source_at) if source_at is not None else None,
+                archive_mode=str(form.get("archiveMode", "text")),
             )
-        background_tasks.add_task(services.imports.process, job.id)
+        if job.status == dto.ImportStatus.QUEUED:
+            background_tasks.add_task(services.imports.process, job.id)
         return job
 
     @app.get(

@@ -5,6 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
+from signal_test_data import create_access_test_data
+
 from skynet_llm.signal.catalog import AccessPolicy, CatalogService, DemoSessionService
 from skynet_llm.signal.clock import (
     DEMO_NOW,
@@ -16,13 +18,13 @@ from skynet_llm.signal.clock import (
 )
 from skynet_llm.signal.domain import WorkSessionRecord
 from skynet_llm.signal.errors import AppError
-from skynet_llm.signal.fixtures import CURRENT_DISPATCH_ID, create_demo_data
+from skynet_llm.signal.fixtures import CURRENT_DISPATCH_ID
 from skynet_llm.signal.work import WorkSessionService
 
 
 class WorkTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.data = create_demo_data()
+        self.data = create_access_test_data()
         self.repository = self.data.repository
         self.catalog = self.data.catalog
         self.clock = FrozenClock()

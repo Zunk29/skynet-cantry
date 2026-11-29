@@ -9,21 +9,37 @@ import json
 import logging
 import secrets
 from collections.abc import Sequence
+from threading import BoundedSemaphore
 from typing import TypeVar
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from .catalog import SESSION_COOKIE
 from .dto import ApiError, ErrorCode, ErrorResponse, Page, PageQuery
 
 LOG = logging.getLogger("skynet.signal.http")
 T = TypeVar("T")
 API_PREFIX = "/api/v2"
+
+
+def replace_session(auth, request: Request, response: Response, token: str) -> None:
+    old = request.cookies.get(SESSION_COOKIE)
+    if old:
+        auth.revoke(old)
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+        path="/",
+    )
 
 
 class BoundaryError(Exception):
@@ -131,6 +147,7 @@ class RequestBoundary:
         self.app = app
         self.max_body_bytes = max_body_bytes
         self.allowed_origins = frozenset(allowed_origins)
+        self._upload_slots = BoundedSemaphore(2)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
@@ -141,6 +158,26 @@ class RequestBoundary:
             return
         identifier = uuid4().hex
         scope.setdefault("state", {})["request_id"] = identifier
+        if scope["method"] != "POST" or path.rstrip("/") != API_PREFIX + "/imports":
+            await self._bounded(scope, receive, send, identifier)
+            return
+        if not self._upload_slots.acquire(blocking=False):
+            response = error_response(
+                503,
+                ErrorCode.SOURCE_UNAVAILABLE,
+                "Импорт занят, повторите запрос",
+                identifier,
+            )
+            await response(scope, receive, send)
+            return
+        try:
+            await self._bounded(scope, receive, send, identifier)
+        finally:
+            self._upload_slots.release()
+
+    async def _bounded(
+        self, scope: Scope, receive: Receive, send: Send, identifier: str
+    ) -> None:
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
 
         async def reject(status: int, code: ErrorCode, message: str) -> None:
@@ -164,7 +201,10 @@ class RequestBoundary:
         if declared < 0:
             await reject(400, ErrorCode.INVALID_CONTENT, "Некорректный размер запроса")
             return
-        if declared > self.max_body_bytes:
+        body_limit = (
+            16 * 1024 if scope["path"] == API_PREFIX + "/login" else self.max_body_bytes
+        )
+        if declared > body_limit:
             await reject(
                 413, ErrorCode.PAYLOAD_TOO_LARGE, "Превышен допустимый размер файла"
             )
@@ -182,7 +222,7 @@ class RequestBoundary:
             if message["type"] != "http.request":
                 continue
             size += len(message.get("body", b""))
-            if size > self.max_body_bytes:
+            if size > body_limit:
                 await reject(
                     413, ErrorCode.PAYLOAD_TOO_LARGE, "Превышен допустимый размер файла"
                 )

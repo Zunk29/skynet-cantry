@@ -14,7 +14,8 @@ let count = 0;
 for (const [file, schema] of Object.entries(manifest)) {
   const validate = ajv.compile({ $ref: `signal#/components/schemas/${schema}` });
   const value = JSON.parse(readFileSync(new URL(`examples/${file}`, root), 'utf8'));
-  if (!validate(value)) throw new Error(`${fileURLToPath(root)}${file}: ${JSON.stringify(validate.errors)}`);
+  if (!validate(value))
+    throw new Error(`${fileURLToPath(root)}${file}: ${JSON.stringify(validate.errors)}`);
   count++;
 }
 console.log(`Validated ${count} contract examples (JSON Schema 2020-12).`);

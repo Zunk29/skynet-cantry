@@ -29,10 +29,14 @@
   margin: 0;
   font-size: clamp(1.9rem, 3.2vw, 3.1rem);
   font-weight: 600;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
 }
 
-.auth-story p { max-width: 31ch; color: var(--muted); font-size: 1rem; }
+.auth-story p {
+  max-width: 31ch;
+  color: var(--muted);
+  font-size: 1rem;
+}
 
 .auth-signal {
   display: flex;
@@ -40,7 +44,7 @@
   gap: 7px;
   height: 80px;
   margin-top: 8px;
-  opacity: .75;
+  opacity: 0.75;
 }
 
 .auth-signal span {
@@ -48,30 +52,76 @@
   height: 24%;
   border-radius: 8px;
   background: var(--lime);
-  opacity: .5;
+  opacity: 0.5;
 }
 
-.auth-signal span:nth-child(3n) { height: 70%; opacity: .85; }
-.auth-signal span:nth-child(4n) { height: 42%; }
-.auth-signal span:nth-child(5n) { height: 95%; opacity: 1; }
-.auth-signal span:nth-child(7n) { height: 56%; }
+.auth-signal span:nth-child(3n) {
+  height: 70%;
+  opacity: 0.85;
+}
+.auth-signal span:nth-child(4n) {
+  height: 42%;
+}
+.auth-signal span:nth-child(5n) {
+  height: 95%;
+  opacity: 1;
+}
+.auth-signal span:nth-child(7n) {
+  height: 56%;
+}
 
-.auth-panel h2 { font-size: 1.6rem; font-weight: 600; letter-spacing: -.025em; }
-.auth-form { display: grid; gap: 16px; }
-.auth-field { display: grid; gap: 5px; }
-.auth-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.auth-password button { font-size: .84rem; }
-.auth-help { color: var(--muted); font-size: .85rem; margin: 0; }
+.auth-panel h2 {
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.auth-form {
+  display: grid;
+  gap: 16px;
+}
+.auth-field {
+  display: grid;
+  gap: 5px;
+}
+.auth-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.auth-password button {
+  font-size: 0.84rem;
+}
+.auth-help {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
 
 @media (prefers-reduced-motion: no-preference) {
-  .auth-shell { animation: auth-enter .32s var(--ease-ui) both; }
+  .auth-shell {
+    animation: auth-enter 0.32s var(--ease-ui) both;
+  }
 }
 
-@keyframes auth-enter { from { opacity: .85; transform: translateY(4px); } }
+@keyframes auth-enter {
+  from {
+    opacity: 0.85;
+    transform: translateY(4px);
+  }
+}
 
 @media (max-width: 720px) {
-  .auth-shell { grid-template-columns: minmax(0, 1fr); }
-  .auth-story { border-right: 0; border-bottom: 1px solid var(--line); }
-  .auth-story h1 { max-width: none; }
-  .auth-signal { display: none; }
+  .auth-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auth-story {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .auth-story h1 {
+    max-width: none;
+  }
+  .auth-signal {
+    display: none;
+  }
 }

@@ -183,7 +183,7 @@ with repo.atomic():
 
 | Объект | IDs / смысл |
 |---|---|
-| accounts | supervisor; supervisor-limited только location 1; manager-1…manager-24 |
+| accounts | `supervisor`, `manager-1` |
 | locations | 1 Озёрки, 2 Сосны, 3 Рощино, 4 Озёрки (другое место) |
 | managers | 1…24; 24 inactive; 3/4 пустые первые сессии |
 | teams | team-1…team-6; по четыре последовательных manager ID |

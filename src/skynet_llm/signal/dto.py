@@ -177,6 +177,7 @@ class ErrorCode(StrEnum):
     INVALID_CONTENT = "invalid_content"
     INTERNAL_ERROR = "internal_error"
     SOURCE_UNAVAILABLE = "source_unavailable"
+    RATE_LIMITED = "rate_limited"
 
 
 class ApiError(DTO):
@@ -201,6 +202,16 @@ class DemoAccount(DTO):
 class DemoSessionRequest(DTO):
     account_id: OpaqueId
     password: str | None = None
+
+
+class LoginRequest(DTO):
+    login: Annotated[str, Field(min_length=1, max_length=128, pattern=r"\S")]
+    password: Annotated[str, Field(min_length=1, max_length=1024)]
+
+
+class IssuedPassword(DTO):
+    login: str
+    password: str
 
 
 class Me(DTO):

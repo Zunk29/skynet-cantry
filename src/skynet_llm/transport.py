@@ -53,7 +53,10 @@ def configured_transport() -> ModelTransport:
         for name in LLM_SETTINGS
     }
     if not any(settings.values()):
-        return CodexTransport()
+        model = os.environ.get(
+            "SKYNET_CODEX_MODEL", file_settings.get("SKYNET_CODEX_MODEL")
+        )
+        return CodexTransport(model_id=(model or "").strip() or DEFAULT_MODEL)
     missing = [name for name, value in settings.items() if not value]
     if missing:
         raise ValueError(f"Заполните настройки модели: {', '.join(missing)}")

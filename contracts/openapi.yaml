@@ -17,18 +17,19 @@ paths:
       operationId: listDemoAccounts
       security: []
       x-roles: []
-      description: Only teaching accounts supervisor and manager-1 through manager-24; no real accounts or permission policies.
+      description: Demo only. Lists supervisor and manager-1. Production returns 404.
       parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {description: Teaching accounts, content: {application/json: {schema: {$ref: '#/components/schemas/DemoAccountList'}}}}
         '400': {$ref: '#/components/responses/400'}
+        '404': {$ref: '#/components/responses/404'}
         '500': {$ref: '#/components/responses/500'}
   /demo/session:
     post:
       operationId: createDemoSession
       security: []
       x-roles: []
-      description: accountId only. Server resolves role/scope and replaces the previous server demo session. No role or managerId accepted.
+      description: Demo only. The server resolves role and replaces the demo session. Production returns 404.
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DemoSessionRequest'}}}}
       responses:
         '200':
@@ -40,6 +41,53 @@ paths:
           content: {application/json: {schema: {$ref: '#/components/schemas/Me'}}}
         '404': {$ref: '#/components/responses/404'}
         '422': {$ref: '#/components/responses/422'}
+        '500': {$ref: '#/components/responses/500'}
+  /login:
+    post:
+      operationId: login
+      security: []
+      x-roles: []
+      description: Production login. Unknown login, wrong password and inactive or unprovisioned managers receive the same 401.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LoginRequest'}}}}
+      responses:
+        '200':
+          description: Production session created
+          headers:
+            Set-Cookie:
+              description: Opaque HttpOnly session cookie; never returned in JSON.
+              schema: {type: string}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Me'}}}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '413': {$ref: '#/components/responses/413'}
+        '422': {$ref: '#/components/responses/422'}
+        '429': {description: Login temporarily limited, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+        '500': {$ref: '#/components/responses/500'}
+  /runtime/managers/{id}/password:
+    post:
+      operationId: issueManagerPassword
+      x-roles: [supervisor]
+      description: Production only. Unrestricted supervisor issues a one-time-displayed password and revokes the previous credential and sessions atomically.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}]
+      responses:
+        '200': {description: New login and password, content: {application/json: {schema: {$ref: '#/components/schemas/IssuedPassword'}}}}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
+        '409': {$ref: '#/components/responses/409'}
+        '500': {$ref: '#/components/responses/500'}
+  /runtime/managers/{id}/deactivate:
+    post:
+      operationId: deactivateManager
+      x-roles: [supervisor]
+      description: Production only. Unrestricted supervisor deactivates the account and revokes credentials and sessions. Profiles and visit history are retained.
+      parameters: [{$ref: '#/components/parameters/BigIntPathId'}]
+      responses:
+        '200': {description: Deactivated manager, content: {application/json: {schema: {$ref: '#/components/schemas/Manager'}}}}
+        '401': {$ref: '#/components/responses/401'}
+        '403': {$ref: '#/components/responses/403'}
+        '404': {$ref: '#/components/responses/404'}
         '500': {$ref: '#/components/responses/500'}
   /me:
     get:
@@ -256,8 +304,9 @@ paths:
       operationId: createImport
       x-roles: [supervisor]
       description: >-
-        Check rights before bytes. Same Idempotency-Key with identical bytes/context
-        returns same job even after close; changed context/file is 409. New uploads
+        Check access before parsing or transcribing. Same Idempotency-Key with identical
+        original bytes/context returns the same job even after close; changed context/file is 409.
+        A concurrent admission can return 503; retry with the same key. New uploads
         require active manager/open session. Each segment needs stable identity and
         occurredAt within session; one visit may use sourceOccurredAt. Arbitrary
         audio with no configured transcriber is 422. Actual format/size checked.
@@ -274,6 +323,7 @@ paths:
         '415': {$ref: '#/components/responses/415'}
         '422': {$ref: '#/components/responses/422'}
         '500': {$ref: '#/components/responses/500'}
+        '503': {description: Import admission busy, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
   /imports/{id}:
     get:
       operationId: getImport
@@ -348,6 +398,7 @@ paths:
     get:
       summary: Context
       operationId: getRuntimeContext
+      description: Microphone status is null when the server does not control a local capture bridge.
       responses:
         '200':
           description: Successful Response
@@ -372,6 +423,7 @@ paths:
     post:
       summary: Start
       operationId: startRuntimeSession
+      description: Managers can open only their own shift at an existing location. Only unrestricted supervisors can rename employees or create locations. Scoped supervisors may only open shifts within their scope.
       requestBody:
         content:
           application/json:
@@ -393,6 +445,8 @@ paths:
           $ref: '#/components/responses/403'
         '404':
           $ref: '#/components/responses/404'
+        '409':
+          $ref: '#/components/responses/409'
         '500':
           $ref: '#/components/responses/500'
       x-roles:
@@ -505,7 +559,7 @@ components:
     DialogueReview: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"workSessionId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Worksessionid","type":"string"},"occurredAt":{"format":"date-time","title":"Occurredat","type":"string"},"clientType":{"$ref":"#/components/schemas/ClientType"},"category":{"anyOf":[{"$ref":"#/components/schemas/Category"},{"type":"null"}]},"outcome":{"$ref":"#/components/schemas/Outcome"},"analysisStatus":{"$ref":"#/components/schemas/AnalysisStatus"},"number":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Number"},"topic":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Topic"},"replies":{"items":{"$ref":"#/components/schemas/Reply"},"title":"Replies","type":"array"},"checklist":{"anyOf":[{"$ref":"#/components/schemas/Checklist"},{"type":"null"}]},"findings":{"items":{"$ref":"#/components/schemas/Finding"},"title":"Findings","type":"array"},"clientFeedback":{"anyOf":[{"$ref":"#/components/schemas/Feedback"},{"type":"null"}],"default":null},"recommendations":{"items":{"$ref":"#/components/schemas/Recommendation"},"title":"Recommendations","type":"array"}},"required":["id","workSessionId","occurredAt","clientType","category","outcome","analysisStatus","replies","checklist","findings"],"title":"DialogueReview","type":"object"}
     Dispatch: {"additionalProperties":false,"properties":{"id":{"minLength":1,"pattern":"\\S","title":"Id","type":"string"},"teamId":{"minLength":1,"pattern":"\\S","title":"Teamid","type":"string"},"locationId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Locationid","type":"string"},"mobileOfficeId":{"minLength":1,"pattern":"\\S","title":"Mobileofficeid","type":"string"},"workDate":{"format":"date","title":"Workdate","type":"string"}},"required":["id","teamId","locationId","mobileOfficeId","workDate"],"title":"Dispatch","type":"object"}
     DispatchList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/Dispatch"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"},"coverage":{"$ref":"#/components/schemas/Coverage","default":"complete"},"reasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"default":null,"title":"Reasoncode"}},"required":["items","nextCursor"],"title":"DispatchList","type":"object"}
-    ErrorCode: {"enum":["invalid_filter","unauthenticated","forbidden","not_found","conflict","payload_too_large","unsupported_media_type","invalid_content","internal_error","source_unavailable"],"title":"ErrorCode","type":"string"}
+    ErrorCode: {"enum":["invalid_filter","unauthenticated","forbidden","not_found","conflict","payload_too_large","unsupported_media_type","invalid_content","internal_error","source_unavailable","rate_limited"],"title":"ErrorCode","type":"string"}
     ErrorResponse: {"additionalProperties":false,"properties":{"error":{"$ref":"#/components/schemas/ApiError"}},"required":["error"],"title":"ErrorResponse","type":"object"}
     Evidence: {"additionalProperties":false,"properties":{"replyId":{"minLength":1,"pattern":"\\S","title":"Replyid","type":"string"},"role":{"$ref":"#/components/schemas/ReplyRole"},"text":{"minLength":1,"pattern":"\\S","title":"Text","type":"string"}},"required":["replyId","role","text"],"title":"Evidence","type":"object"}
     EvidenceBasis: {"enum":["explicit_feedback","explicit_statement","absence_in_transcript"],"title":"EvidenceBasis","type":"string"}
@@ -521,8 +575,10 @@ components:
     ImportSegmentError: {"additionalProperties":false,"properties":{"segmentKey":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Segmentkey"},"code":{"minLength":1,"pattern":"\\S","title":"Code","type":"string"},"message":{"minLength":1,"pattern":"\\S","title":"Message","type":"string"},"retryable":{"title":"Retryable","type":"boolean"}},"required":["segmentKey","code","message","retryable"],"title":"ImportSegmentError","type":"object"}
     ImportStatus: {"enum":["queued","processing","completed","partial","failed"],"title":"ImportStatus","type":"string"}
     ImportUpload: {"type":"object","additionalProperties":false,"required":["workSessionId","file"],"properties":{"archiveMode":{"type":"string","enum":["text","audio"],"default":"text"},"workSessionId":{"type":"string","pattern":"^[1-9][0-9]{0,18}$"},"file":{"type":"string","format":"binary","description":"UTF-8 TXT/JSON replies or teaching WAV/MP3."},"sourceOccurredAt":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]}}}
+    IssuedPassword: {"additionalProperties":false,"properties":{"login":{"title":"Login","type":"string"},"password":{"title":"Password","type":"string"}},"required":["login","password"],"title":"IssuedPassword","type":"object"}
     Location: {"additionalProperties":false,"properties":{"id":{"pattern":"^[1-9][0-9]{0,18}$","title":"Id","type":"string"},"name":{"minLength":1,"pattern":"\\S","title":"Name","type":"string"},"district":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"District"}},"required":["id","name","district"],"title":"Location","type":"object"}
     LocationList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/Location"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"}},"required":["items","nextCursor"],"title":"LocationList","type":"object"}
+    LoginRequest: {"additionalProperties":false,"properties":{"login":{"maxLength":128,"minLength":1,"pattern":"\\S","title":"Login","type":"string"},"password":{"maxLength":1024,"minLength":1,"title":"Password","type":"string"}},"required":["login","password"],"title":"LoginRequest","type":"object"}
     LogoutResult: {"additionalProperties":false,"properties":{"ok":{"title":"Ok","type":"boolean"}},"required":["ok"],"title":"LogoutResult","type":"object"}
     LossEvidence: {"additionalProperties":false,"properties":{"dialogueId":{"pattern":"^[1-9][0-9]{0,18}$","title":"Dialogueid","type":"string"},"eventAt":{"format":"date-time","title":"Eventat","type":"string"},"reasonCode":{"minLength":1,"pattern":"\\S","title":"Reasoncode","type":"string"},"reasonSource":{"$ref":"#/components/schemas/ReasonSource"},"quote":{"anyOf":[{"$ref":"#/components/schemas/Evidence"},{"type":"null"}]}},"required":["dialogueId","eventAt","reasonCode","reasonSource","quote"],"title":"LossEvidence","type":"object"}
     LossEvidenceList: {"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/components/schemas/LossEvidence"},"title":"Items","type":"array"},"nextCursor":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Nextcursor"},"coverage":{"$ref":"#/components/schemas/Coverage"},"reasonCode":{"anyOf":[{"minLength":1,"pattern":"\\S","type":"string"},{"type":"null"}],"title":"Reasoncode"}},"required":["items","nextCursor","coverage","reasonCode"],"title":"LossEvidenceList","type":"object"}

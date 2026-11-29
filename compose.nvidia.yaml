@@ -1,0 +1,8 @@
+services:
+  stt:
+    image: skynet-stt:cuda
+    build:
+      args:
+        PYTORCH_INDEX_URL: https://download.pytorch.org/whl/cu128
+    gpus: all
+    command: [skynet-stt, --host, 0.0.0.0, --device, cuda, --batch-size, '1']

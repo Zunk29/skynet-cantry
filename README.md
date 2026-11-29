@@ -1,7 +1,7 @@
 
 # SkyNet Кантри
 
-Рабочая сборка с PostgreSQL, WhisperX и реальным LLM: [инструкция запуска и входа](docs/production.md). Кабинет после запуска Docker: http://127.0.0.1:8787/.
+Рабочая сборка с PostgreSQL, GigaAM v3 и реальным LLM: [инструкция запуска и входа](docs/production.md). Кабинет после запуска Docker: http://127.0.0.1:8787/.
 
 ## Быстрый запуск SkyNet Signal
 
@@ -136,7 +136,7 @@ npm run e2e:real
 ## Отдельный пайплайн реального аудио и PostgreSQL
 
 Следующие разделы относятся к дополнительному аудиоклиенту, локальному
-WhisperX и PostgreSQL, **а не к быстрому запуску Signal выше**.
+GigaAM v3 и PostgreSQL, **а не к быстрому запуску Signal выше**.
 Интеграция CRM/биллинга для Signal заменена учебными источниками.
 Реальные микрофон, GPU-модели и внешние API требуют отдельной настройки.
 
@@ -155,7 +155,8 @@ LLM-модуль разбирает расшифровку одной консу
   → WAV: разговор + 5 секунд предыстории
   → прощание и 3 секунды тишины после подтверждения фразы
   → файловая очередь
-  → WhisperX: русский текст, временные метки и голоса
+  → GigaAM v3: русский текст и временные метки
+  → pyannote Community-1: разделение по голосам
   → сравнение голосов с профилем менеджера
   → проверка качества и ролей
   → внешний LLM: методичка, ошибки, цитаты, обратная связь
@@ -172,98 +173,29 @@ LLM-модуль разбирает расшифровку одной консу
 границах разговора или качестве расшифровки результат получает `needs_review`,
 автоматический вызов LLM может не выполняться.
 
-## Полный запуск на Windows
+## Сервер Linux и рабочее место Windows
 
-Нужны Python 3.12 x64, Docker Desktop с WSL 2 и NVIDIA GPU для текущей GPU-сборки.
-Подготовка WSL и варианты запуска описаны в [docs/docker.md](docs/docker.md).
-Микрофонный клиент работает в Windows: обычный Docker-контейнер не получает
-Windows-микрофон напрямую. STT, worker, PostgreSQL и интерфейс работают в Docker.
+На Linux запускаются кабинет, API, STT и worker. PostgreSQL работает в
+отдельном контейнере `db` со своим томом. STT по умолчанию использует CPU,
+NVIDIA можно включить отдельно. Подготовьте секреты по
+[инструкции сервера](docs/docker.md#секреты-и-запуск-на-linux) и запустите:
 
-### 1. Скачать проект и настроить ключи
-
-```powershell
-git clone https://github.com/Zunk29/skynet-cantry.git
-cd skynet-cantry
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/set_llm_key.ps1
-notepad .env
+```bash
+bash scripts/start_server.sh
 ```
 
-В `.env` укажите `LLM_BASE_URL`, доступный вашему провайдеру `LLM_MODEL` и
-`LLM_API_KEY`. Значение модели в шаблоне нужно проверить для своего API.
-Для разделения голосов примите условия
-[Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1),
-создайте [Hugging Face Read token](https://huggingface.co/settings/tokens)
-и добавьте `HF_TOKEN=hf_...` в `.env`. Hugging Face токен и LLM-ключ — разные ключи.
-Настройка внешнего LLM означает, что текст может отправляться его провайдеру;
-аудио распознаётся локальным STT.
-
-### 2. Поднять контейнеры
-
-Откройте Docker Desktop и дождитесь готовности Engine:
+На Windows кабинет открывается в браузере через
+[SSH-туннель](docs/docker.md#подключение-windows-клиента). Docker и WSL
+на рабочем компьютере не нужны. Для записи WAV установите
+[микрофонный клиент](docs/audio.md#windows-клиент-записи) и запустите:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/start_docker.ps1
+powershell -NoProfile -File scripts/start_windows_client.ps1 -Capture
 ```
 
-Первый запуск скачивает зависимости и модели; следующие используют кеш.
-Скрипт создаёт локальный пароль PostgreSQL в `.docker.env`. Этот файл нужно
-сохранить вместе с резервной копией БД; не генерировать новый пароль для прежнего volume.
-
-- Интерфейс TXT: http://127.0.0.1:8766/.
-- Готовность STT: http://127.0.0.1:9000/health.
-- `db-init` с `Exited (0)` — успешная инициализация таблиц, а не ошибка.
-- Только интерфейс и БД: добавьте `-AppOnly` к команде запуска.
-
-### 3. Установить клиент микрофона и зарегистрировать менеджера
-
-```powershell
-py -3.12 -m venv .venv-audio
-.\.venv-audio\Scripts\python.exe -m pip install -e '.[audio]'
-.\.venv-audio\Scripts\python.exe scripts/download_vosk.py
-.\.venv-audio\Scripts\skynet-audio.exe devices
-.\.venv-audio\Scripts\skynet-audio.exe record-sample .local/manager.wav --seconds 30
-.\.venv-audio\Scripts\skynet-audio.exe enroll .local/manager.wav --person-id manager-001 --name 'Менеджер' --role manager
-```
-
-Во время 30-секундного образца говорит один менеджер обычным голосом с рабочего
-места. Нужно не менее 10 секунд распознанной речи одного голоса. Каждый менеджер
-регистрируется со своим ID. Для замены профиля добавьте `--replace`; для нового
-образца используйте новое имя WAV, поскольку запись не перезаписывает файл.
-В `audio-config.json` поле `device: null` выбирает системный микрофон; при
-необходимости укажите ID из `devices`.
-
-### 4. Запустить запись по фразам
-
-```powershell
-.\.venv-audio\Scripts\skynet-audio.exe listen --capture-only
-```
-
-Оставьте терминал открытым. Начальные фразы: «добрый день», «добрый вечер»,
-«доброе утро». После «до свидания» и тишины дождитесь сообщения «Сохранено».
-Worker в Docker сам заберёт запись. `--capture-only` обязателен для этой схемы:
-второй worker на Windows не нужен. `q` + Enter завершает прослушивание;
-`s`/`e` + Enter задают ручные границы, после которых требуется проверка.
-
-### 5. Смотреть обработку и результаты
-
-Все команды Compose выполняются из корня репозитория:
-
-```powershell
-docker compose --env-file .docker.env ps --all
-docker compose --env-file .docker.env logs --follow --tail 100 stt worker viewer
-.\.venv-audio\Scripts\skynet-audio.exe status
-```
-
-В `.local/audio/visits/<visit_id>/` сохраняются `audio.wav`, `capture.json`,
-`transcript.txt`, `transcript.json`, `job.json` и, после вызова LLM, `analysis.json`.
-В `job.json` доступны `processing`, `retry`, `failed`, `needs_review`, `done`;
-при `needs_review` смотрите поле `flags`. Голосовые профили находятся в
-`.local/audio/speakers.sqlite3`.
-
-Интерфейс сейчас принимает готовый текст: он не включает микрофон, не загружает
-аудио и не подхватывает отчёты worker автоматически. Можно открыть `transcript.txt`
-и загрузить текст в интерфейс; это запустит отдельный анализ.
+Записи сохраняются на Windows. Руководитель загружает их в «Разбор
+материалов» открытой смены. Порядок выдачи индивидуальных паролей и работы
+со сменами описан в [документации Signal](docs/production.md).
 
 ## База данных и текущие ограничения
 

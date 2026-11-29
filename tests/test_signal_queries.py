@@ -3,6 +3,8 @@
 import unittest
 from datetime import UTC, date, datetime
 
+from signal_test_data import create_access_test_data
+
 from skynet_llm.signal import dto
 from skynet_llm.signal.catalog import (
     AccessPolicy,
@@ -113,7 +115,7 @@ class DialogueQueryTests(unittest.TestCase):
 
 class CollectionQueryTests(unittest.TestCase):
     def setUp(self):
-        self.data = create_demo_data()
+        self.data = create_access_test_data()
         repository = self.data.repository
         self.policy = AccessPolicy(repository, self.data.catalog)
         self.auth = DemoSessionService(repository, self.data.accounts)

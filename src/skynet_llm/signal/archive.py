@@ -8,6 +8,9 @@ from pathlib import PurePosixPath
 
 from .import_sources import ImportSourceError, parse_upload
 
+MAX_ENTRY_BYTES = 64 * 1024 * 1024
+MAX_EXPANDED_BYTES = 256 * 1024 * 1024
+
 
 def unpack_visits(data, occurred_at, *, mode="text", transcriber=None):
     if mode not in {"text", "audio"}:
@@ -17,19 +20,27 @@ def unpack_visits(data, occurred_at, *, mode="text", transcriber=None):
     suffixes = {".txt"} if mode == "text" else {".wav", ".mp3"}
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = archive.infolist()
+            if (
+                len(entries) > 500
+                or sum(f.file_size for f in entries) > MAX_EXPANDED_BYTES
+            ):
+                raise ImportSourceError(
+                    413, "archive_too_large", "Архив превышает допустимый размер"
+                )
             files = [
                 f
-                for f in archive.infolist()
+                for f in entries
                 if not f.is_dir()
                 and PurePosixPath(f.filename).suffix.lower() in suffixes
             ]
-            if (
-                not files
-                or len(files) > 50
-                or sum(f.file_size for f in files) > 256 * 1024 * 1024
-            ):
+            if not files or len(files) > 50:
                 raise ValueError
-            if any(f.flag_bits & 1 or f.file_size > 64 * 1024 * 1024 for f in files):
+            if any(f.file_size > MAX_ENTRY_BYTES for f in files):
+                raise ImportSourceError(
+                    413, "archive_too_large", "Файл в архиве превышает 64 МиБ"
+                )
+            if any(f.flag_bits & 1 for f in files):
                 raise ValueError
             visits = []
             for info in sorted(files, key=lambda f: f.filename):
@@ -38,7 +49,7 @@ def unpack_visits(data, occurred_at, *, mode="text", transcriber=None):
                     archive.read(info),
                     occurred_at,
                     transcriber,
-                    max_bytes=64 * 1024 * 1024,
+                    max_bytes=MAX_ENTRY_BYTES,
                 )
                 if parsed.errors or len(parsed.segments) != 1:
                     raise ValueError
@@ -57,6 +68,8 @@ def unpack_visits(data, occurred_at, *, mode="text", transcriber=None):
                 {"sourceId": "zip:" + sha256(data).hexdigest(), "visits": visits},
                 ensure_ascii=False,
             ).encode()
+    except ImportSourceError:
+        raise
     except (ValueError, OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
         raise ImportSourceError(
             422,

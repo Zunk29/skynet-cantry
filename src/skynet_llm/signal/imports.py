@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping
 from concurrent.futures import Executor, Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -179,6 +180,8 @@ class ImportService:
             max_workers=provider_workers, thread_name_prefix="signal-provider"
         )
         self._slots = BoundedSemaphore(provider_workers)
+        self._admissions = BoundedSemaphore(1)
+        self._admitting: dict[str, str] = {}
         self._transcriber = (
             _TimedTranscriber(self, transcriber) if transcriber is not None else None
         )
@@ -255,10 +258,16 @@ class ImportService:
         data: bytes,
         idempotency_key: str,
         source_occurred_at: datetime | str | None = None,
+        *,
+        archive_mode: str = "text",
     ) -> dto.ImportJob:
         self.policy.require_supervisor(account)
         with self.store.lock:
             self.policy.session(account, work_session_id)
+        if len(data) > self.max_upload_bytes:
+            raise AppError(
+                413, dto.ErrorCode.PAYLOAD_TOO_LARGE, "Файл превышает допустимый размер"
+            )
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
             raise AppError(
                 422, dto.ErrorCode.INVALID_CONTENT, "Нужен ключ повторяемости"
@@ -288,8 +297,24 @@ class ImportService:
             occurred.isoformat() if occurred else None,
             self.checklist_version,
         ]
-        fingerprint = sha256(data + b"\0" + json.dumps(context).encode()).hexdigest()
-        with self.store.lock:
+        is_archive = filename.lower().endswith(".zip")
+        if is_archive:
+            context.append(archive_mode)
+        body_hash = sha256(data)
+        body_hash.update(b"\0" + json.dumps(context).encode())
+        fingerprint = body_hash.hexdigest()
+        with self.store.condition:
+            pending = self._admitting.get(idempotency_key)
+            if pending is not None:
+                if pending != fingerprint:
+                    raise conflict()
+                if not self.store.condition.wait_for(
+                    lambda: idempotency_key not in self._admitting,
+                    timeout=self.source_wait_timeout,
+                ):
+                    raise AppError(
+                        503, dto.ErrorCode.SOURCE_UNAVAILABLE, "Импорт ещё принимается"
+                    )
             existing = self._existing(account, idempotency_key, fingerprint)
             if existing is not None:
                 return self._dto(existing)
@@ -298,7 +323,49 @@ class ImportService:
                 raise AppError(
                     503, dto.ErrorCode.SOURCE_UNAVAILABLE, "Импорт остановлен"
                 )
+            if not self._admissions.acquire(blocking=False):
+                raise AppError(
+                    503,
+                    dto.ErrorCode.SOURCE_UNAVAILABLE,
+                    "Импорт занят, повторите запрос",
+                )
+            self._admitting[idempotency_key] = fingerprint
         try:
+            return self._parse_and_accept(
+                account,
+                work_session_id,
+                filename,
+                data,
+                idempotency_key,
+                occurred,
+                fingerprint,
+                archive_mode if is_archive else None,
+            )
+        finally:
+            with self.store.condition:
+                del self._admitting[idempotency_key]
+                self._admissions.release()
+                self.store.condition.notify_all()
+
+    def _parse_and_accept(
+        self,
+        account,
+        work_session_id,
+        filename,
+        data,
+        idempotency_key,
+        occurred,
+        fingerprint,
+        archive_mode,
+    ) -> dto.ImportJob:
+        try:
+            if archive_mode is not None:
+                from .archive import unpack_visits
+
+                data = unpack_visits(
+                    data, occurred, mode=archive_mode, transcriber=self._transcriber
+                )
+                filename = "archive.json"
             parsed = parse_upload(
                 filename,
                 data,
@@ -313,7 +380,7 @@ class ImportService:
                 415: dto.ErrorCode.UNSUPPORTED_MEDIA_TYPE,
             }.get(error.status, dto.ErrorCode.INVALID_CONTENT)
             raise AppError(error.status, code, error.message) from None
-        with self.repository.atomic():
+        with self._admission_transaction():
             self.policy.require_supervisor(account)
             self.policy.session(account, work_session_id)
             existing = self._existing(account, idempotency_key, fingerprint)
@@ -410,6 +477,11 @@ class ImportService:
                 self._attributes[boundary_attrs.dialogue_id] = boundary_attrs
             self.store.condition.notify_all()
             return result
+
+    @contextmanager
+    def _admission_transaction(self):
+        with self.repository.atomic():
+            yield
 
     def _authorized_job(self, account: Account, job_id: str) -> ImportJobState:
         self.policy.require_supervisor(account)

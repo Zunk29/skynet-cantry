@@ -1,5 +1,7 @@
 """Checkpoint admitted imports in PostgreSQL and resume them after a restart."""
 
+from contextlib import contextmanager
+
 from pydantic import TypeAdapter
 
 from . import dto
@@ -50,11 +52,26 @@ class DurableImportService(ImportService):
                 },
             )
 
-    def create(self, *args, **kwargs):
+    @contextmanager
+    def _admission_transaction(self):
         with self.store.lock:
-            value = super().create(*args, **kwargs)
-            self.checkpoint()
-            return value
+            counter = self.store._counter
+            maps = (
+                (self.store._jobs, self.store._jobs.copy()),
+                (self.store._keys, self.store._keys.copy()),
+                (self.store._sources, self.store._sources.copy()),
+                (self.store._attributes, self.store._attributes.copy()),
+            )
+            try:
+                with super()._admission_transaction():
+                    yield
+                    self.checkpoint()
+            except BaseException:
+                self.store._counter = counter
+                for live, previous in maps:
+                    live.clear()
+                    live.update(previous)
+                raise
 
     def retry(self, *args, **kwargs):
         with self.store.lock:

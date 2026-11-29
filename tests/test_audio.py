@@ -7,6 +7,7 @@ import threading
 import types
 import unittest
 import wave
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -15,7 +16,13 @@ import httpx
 from skynet_audio.capture import FRAME_BYTES, Recorder, phrase_in
 from skynet_audio.cli import main
 from skynet_audio.config import AudioConfig, load_config
-from skynet_audio.server import make_handler, speaker_segments, wav_duration
+from skynet_audio.server import (
+    GigaAMEngine,
+    make_handler,
+    speaker_segments,
+    wav_duration,
+)
+from skynet_audio.server import main as stt_main
 from skynet_audio.storage import process_lock, read_json, recover_recordings, write_json
 from skynet_audio.stt import Transcription, enroll, identify, transcribe
 from skynet_audio.worker import export_transcript, process_visit, run_once
@@ -274,6 +281,54 @@ class AudioTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             AudioConfig(closing_silence_seconds=90.0)
 
+    def test_vosk_model_uses_env_with_json_fallback(self):
+        path = self.root / "capture" / "audio.json"
+        path.parent.mkdir()
+        path.write_text('{"vosk_model":"bundled"}', encoding="utf-8")
+        config_dir = path.parent.resolve()
+        with chdir(self.root), patch.dict("os.environ", clear=True):
+            self.assertEqual(load_config(path).vosk_model, str(config_dir / "bundled"))
+            (self.root / ".env").write_text(
+                "SKYNET_VOSK_MODEL=models/custom\n", encoding="utf-8-sig"
+            )
+            self.assertEqual(
+                load_config(path).vosk_model, str(config_dir / "models/custom")
+            )
+            with patch.dict("os.environ", {"SKYNET_VOSK_MODEL": "process-model"}):
+                self.assertEqual(
+                    load_config(path).vosk_model, str(config_dir / "process-model")
+                )
+
+    def test_stt_model_selection_from_dotenv_with_cli_override(self):
+        (self.root / ".env").write_text(
+            "SKYNET_STT_MODEL=custom-asr\n"
+            "SKYNET_STT_VAD_MODEL=custom-vad\n"
+            "SKYNET_DIARIZATION_MODEL=custom-diarizer\n",
+            encoding="utf-8-sig",
+        )
+        with (
+            chdir(self.root),
+            patch.dict(
+                "os.environ", {"SKYNET_STT_VAD_MODEL": "from-process"}, clear=True
+            ),
+            patch("skynet_audio.server.shutil.which", return_value="ffmpeg"),
+            patch("skynet_audio.server.GigaAMEngine") as engine,
+            patch("skynet_audio.server.ThreadingHTTPServer"),
+        ):
+            for arguments, model in (
+                ([], "custom-asr"),
+                (["--model", "/models/gigaam.ckpt"], "/models/gigaam.ckpt"),
+            ):
+                with self.subTest(arguments=arguments):
+                    self.assertEqual(stt_main(arguments), 0)
+                    engine.assert_called_with(
+                        device="auto",
+                        model=model,
+                        vad_model="from-process",
+                        diar_model="custom-diarizer",
+                        batch_size=4,
+                    )
+
     def test_enrollment_matches_manager_and_other_is_visitor(self):
         self.register_manager()
         identities = identify(self.root, result(), self.config)
@@ -434,6 +489,84 @@ class AudioTests(unittest.TestCase):
         self.assertEqual([s.speaker for s in segments], ["A", "B"])
         self.assertEqual(segments[0].text, "Добрый день")
         self.assertEqual(warnings, [])
+
+    def test_gigaam_timestamps_and_pyannote_labels_form_the_stt_response(self):
+        path = self.root / "speech.wav"
+        wav_file(path, seconds=4)
+        engine = GigaAMEngine.__new__(GigaAMEngine)
+        engine.device = "cpu"
+        engine.batch_size = 1
+        engine.model_name = "v3_e2e_rnnt"
+        engine.vad_model = "vad"
+        engine.embedding_model = "community-1@revision"
+        engine.asr = Mock()
+        engine.diarizer = Mock()
+        span = types.SimpleNamespace
+        engine.asr.transcribe_longform.return_value = span(
+            segments=[
+                span(
+                    text="Добрый день. Спасибо!",
+                    start=0.0,
+                    end=3.0,
+                    words=[
+                        span(text="Добрый", start=0.0, end=1.0),
+                        span(text="день.", start=1.0, end=2.0),
+                        span(text="Спасибо!", start=2.0, end=3.0),
+                    ],
+                ),
+                span(
+                    text="До свидания.",
+                    start=3.0,
+                    end=4.0,
+                    words=[span(text="До свидания.", start=3.0, end=4.0)],
+                ),
+            ]
+        )
+        annotation = Mock()
+        annotation.itertracks.return_value = [
+            (span(start=0.0, end=2.0), None, "A"),
+            (span(start=2.0, end=3.0), None, "B"),
+        ]
+        annotation.labels.return_value = ["B", "A"]
+        engine.diarizer.return_value = span(
+            speaker_diarization=annotation,
+            speaker_embeddings=[
+                Mock(**{"tolist.return_value": [0.0, 1.0]}),
+                Mock(**{"tolist.return_value": [1.0, 0.0]}),
+            ],
+        )
+        load_audio = Mock()
+        with patch.dict(
+            "sys.modules", {"torch": Mock(), "gigaam": span(load_audio=load_audio)}
+        ):
+            output = engine.transcribe(path)
+        engine.asr.transcribe_longform.assert_called_once_with(
+            str(path),
+            word_timestamps=True,
+            fr_batch_size=1,
+            vad_batch_size=1,
+            vad_model_path="vad",
+        )
+        engine.diarizer.assert_called_once_with(
+            {
+                "waveform": load_audio.return_value.unsqueeze.return_value,
+                "sample_rate": 16000,
+            },
+            min_speakers=1,
+            max_speakers=4,
+        )
+        self.assertEqual(output.schema_version, "skynet.stt.v1")
+        self.assertEqual(output.model, "v3_e2e_rnnt")
+        self.assertEqual(
+            [(s.start, s.end, s.speaker, s.text) for s in output.segments],
+            [
+                (0.0, 2.0, "A", "Добрый день."),
+                (2.0, 3.0, "B", "Спасибо!"),
+                (3.0, 4.0, None, "До свидания."),
+            ],
+        )
+        self.assertEqual(output.embeddings, {"B": [0.0, 1.0], "A": [1.0, 0.0]})
+        self.assertEqual(output.warnings, ["unaligned_or_unassigned_words"])
 
     def test_unaligned_words_preserve_original_text(self):
         segments, warnings = speaker_segments(

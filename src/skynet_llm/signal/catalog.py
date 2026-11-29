@@ -41,6 +41,10 @@ class Account(Record):
             raise ValueError("Account role and manager must agree")
         return self
 
+    @property
+    def global_supervisor(self) -> bool:
+        return self.role == dto.Role.SUPERVISOR and self.allowed_location_ids is None
+
 
 class Membership(Record):
     team_id: dto.Text
@@ -535,7 +539,7 @@ class CatalogService:
                 items=[
                     dto.Manager(id=m.id, name=m.name, is_active=m.is_active)
                     for m in snapshot.managers.values()
-                    if m.id in visible
+                    if account.global_supervisor or m.id in visible
                 ],
                 next_cursor=None,
             )

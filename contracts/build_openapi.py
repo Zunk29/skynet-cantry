@@ -81,40 +81,9 @@ def main() -> None:
     args = parser.parse_args()
     result = schemas()
     if args.write:
-        import yaml
-        from fastapi import FastAPI
-
-        from skynet_llm.signal.production import mount_runtime
-
         path = ROOT / "openapi.yaml"
         previous = path.read_text(encoding="utf-8")
-        app = FastAPI()
-        mount_runtime(app, None, lambda: None)
-        runtime = app.openapi()["paths"]
-        for route in runtime.values():
-            for operation in route.values():
-                operation["x-roles"] = ["manager", "supervisor"]
-                for status in ("401", "403", "404", "422", "500"):
-                    operation["responses"][status] = {
-                        "$ref": f"#/components/responses/{status}"
-                    }
-        additions = {
-            key.removeprefix("/api/v2"): value for key, value in runtime.items()
-        }
         head = previous.split("  schemas:\n", 1)[0]
-        # Keep the established hand-written contract and refresh only additions/schemas.
-        if "\n  /runtime/context:" in head:
-            begin = head.index("\n  /runtime/context:")
-            end = head.index("\ncomponents:", begin)
-            head = head[:begin] + head[end:]
-        if additions:
-            routes = yaml.safe_dump(additions, allow_unicode=True, sort_keys=False)
-            head = head.replace(
-                "components:\n",
-                "".join("  " + line + "\n" for line in routes.splitlines())
-                + "components:\n",
-                1,
-            )
         path.write_text(
             head
             + "  schemas:\n"

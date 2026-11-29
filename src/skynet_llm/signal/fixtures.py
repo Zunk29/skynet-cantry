@@ -258,19 +258,10 @@ def create_demo_accounts() -> tuple[Account, ...]:
             allowed_location_ids=None,
         ),
         Account(
-            id="supervisor-limited",
-            name="Руководитель Озёрки",
-            role=dto.Role.SUPERVISOR,
-            allowed_location_ids=("1",),
-        ),
-        *(
-            Account(
-                id=f"manager-{i}",
-                name=f"Учебный менеджер {i}",
-                role=dto.Role.MANAGER,
-                manager_id=str(i),
-            )
-            for i in range(1, 25)
+            id="manager-1",
+            name="Учебный менеджер 1",
+            role=dto.Role.MANAGER,
+            manager_id="1",
         ),
     )
 

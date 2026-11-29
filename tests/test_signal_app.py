@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from signal_test_data import create_access_test_data
 
 from scripts.signal_smoke import ContractClient
 from skynet_llm.signal.app import create_app
@@ -14,13 +15,34 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SignalAppTests(unittest.TestCase):
     def setUp(self):
-        self.app = create_app()
+        self.app = create_app(data=create_access_test_data())
         self.client = TestClient(self.app, raise_server_exceptions=False)
         self.addCleanup(self.client.close)
         self.api = ContractClient(self.client, ROOT / "contracts" / "openapi.yaml")
 
     def sign_in(self, account="supervisor"):
         return self.api.sign_in(account)
+
+    def test_default_demo_allows_only_two_accounts(self):
+        with TestClient(create_app()) as client:
+            api = ContractClient(client, ROOT / "contracts" / "openapi.yaml")
+            accounts = api.request("GET", "/demo/accounts")
+            self.assertEqual(
+                [(a["id"], a["role"]) for a in accounts["items"]],
+                [("supervisor", "supervisor"), ("manager-1", "manager")],
+            )
+            self.assertIsNone(accounts["nextCursor"])
+            for identifier in ("supervisor-limited", "manager-2"):
+                with self.subTest(account=identifier):
+                    api.request(
+                        "POST",
+                        "/demo/session",
+                        json={"accountId": identifier},
+                        expected=404,
+                    )
+            for account in accounts["items"]:
+                api.sign_in(account["id"])
+                self.assertEqual(api.request("GET", "/me")["accountId"], account["id"])
 
     def test_auth_cookie_is_server_generated_http_only_and_role_not_in_request(self):
         self.api.request("GET", "/me", expected=401)

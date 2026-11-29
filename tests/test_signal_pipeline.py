@@ -10,10 +10,12 @@ from pathlib import Path
 
 import httpx
 import uvicorn
+from signal_test_data import create_access_test_data
 
 from scripts.signal_smoke import ContractClient, smoke
 from skynet_llm.signal import dto
 from skynet_llm.signal.app import create_app
+from skynet_llm.signal.bootstrap import seed_demo_analyses
 from skynet_llm.signal.domain import WorkSessionRecord
 from skynet_llm.signal.fixtures import (
     CURRENT_DISPATCH_ID,
@@ -27,8 +29,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SignalPipelineTests(unittest.TestCase):
     def setUp(self):
-        self.app = create_app(seed_demo=True)
+        self.app = create_app(data=create_access_test_data())
         self.services = self.app.state.services
+        seed_demo_analyses(self.services)
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
         listener.listen()

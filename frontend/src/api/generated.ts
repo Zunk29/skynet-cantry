@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Only teaching accounts supervisor and manager-1 through manager-24; no real accounts or permission policies. */
+        /** @description Demo only. Lists supervisor and manager-1. Production returns 404. */
         get: operations["listDemoAccounts"];
         put?: never;
         post?: never;
@@ -30,8 +30,59 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description accountId only. Server resolves role/scope and replaces the previous server demo session. No role or managerId accepted. */
+        /** @description Demo only. The server resolves role and replaces the demo session. Production returns 404. */
         post: operations["createDemoSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Production login. Unknown login, wrong password and inactive or unprovisioned managers receive the same 401. */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/managers/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Production only. Unrestricted supervisor issues a one-time-displayed password and revokes the previous credential and sessions atomically. */
+        post: operations["issueManagerPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/managers/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Production only. Unrestricted supervisor deactivates the account and revokes credentials and sessions. Profiles and visit history are retained. */
+        post: operations["deactivateManager"];
         delete?: never;
         options?: never;
         head?: never;
@@ -326,7 +377,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Check rights before bytes. Same Idempotency-Key with identical bytes/context returns same job even after close; changed context/file is 409. New uploads require active manager/open session. Each segment needs stable identity and occurredAt within session; one visit may use sourceOccurredAt. Arbitrary audio with no configured transcriber is 422. Actual format/size checked. */
+        /** @description Check access before parsing or transcribing. Same Idempotency-Key with identical original bytes/context returns the same job even after close; changed context/file is 409. A concurrent admission can return 503; retry with the same key. New uploads require active manager/open session. Each segment needs stable identity and occurredAt within session; one visit may use sourceOccurredAt. Arbitrary audio with no configured transcriber is 422. Actual format/size checked. */
         post: operations["createImport"];
         delete?: never;
         options?: never;
@@ -425,7 +476,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Context */
+        /**
+         * Context
+         * @description Microphone status is null when the server does not control a local capture bridge.
+         */
         get: operations["getRuntimeContext"];
         put?: never;
         post?: never;
@@ -444,7 +498,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start */
+        /**
+         * Start
+         * @description Managers can open only their own shift at an existing location. Only unrestricted supervisors can rename employees or create locations. Scoped supervisors may only open shifts within their scope.
+         */
         post: operations["startRuntimeSession"];
         delete?: never;
         options?: never;
@@ -795,7 +852,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "invalid_filter" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "payload_too_large" | "unsupported_media_type" | "invalid_content" | "internal_error" | "source_unavailable";
+        ErrorCode: "invalid_filter" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "payload_too_large" | "unsupported_media_type" | "invalid_content" | "internal_error" | "source_unavailable" | "rate_limited";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ApiError"];
@@ -940,6 +997,13 @@ export interface components {
             file: string;
             sourceOccurredAt?: string | null;
         };
+        /** IssuedPassword */
+        IssuedPassword: {
+            /** Login */
+            login: string;
+            /** Password */
+            password: string;
+        };
         /** Location */
         Location: {
             /** Id */
@@ -955,6 +1019,13 @@ export interface components {
             items: components["schemas"]["Location"][];
             /** Nextcursor */
             nextCursor: string | null;
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Login */
+            login: string;
+            /** Password */
+            password: string;
         };
         /** LogoutResult */
         LogoutResult: {
@@ -1730,6 +1801,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["400"];
+            404: components["responses"]["404"];
             500: components["responses"]["500"];
         };
     };
@@ -1759,6 +1831,100 @@ export interface operations {
             };
             404: components["responses"]["404"];
             422: components["responses"]["422"];
+            500: components["responses"]["500"];
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Production session created */
+            200: {
+                headers: {
+                    /** @description Opaque HttpOnly session cookie; never returned in JSON. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            413: components["responses"]["413"];
+            422: components["responses"]["422"];
+            /** @description Login temporarily limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["500"];
+        };
+    };
+    issueManagerPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["BigIntPathId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New login and password */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedPassword"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            500: components["responses"]["500"];
+        };
+    };
+    deactivateManager: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["BigIntPathId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deactivated manager */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Manager"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
             500: components["responses"]["500"];
         };
     };
@@ -2351,6 +2517,15 @@ export interface operations {
             415: components["responses"]["415"];
             422: components["responses"]["422"];
             500: components["responses"]["500"];
+            /** @description Import admission busy */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getImport: {
@@ -2543,6 +2718,7 @@ export interface operations {
             401: components["responses"]["401"];
             403: components["responses"]["403"];
             404: components["responses"]["404"];
+            409: components["responses"]["409"];
             422: components["responses"]["422"];
             500: components["responses"]["500"];
         };

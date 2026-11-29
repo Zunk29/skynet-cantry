@@ -40,6 +40,16 @@ class ModelApiTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         return f"http://127.0.0.1:{server.server_port}"
 
+    def test_codex_model_reads_dotenv_and_process_environment(self):
+        (self.root / ".env").write_text(
+            "SKYNET_CODEX_MODEL=custom-codex\n", encoding="utf-8"
+        )
+        transport = configured_transport()
+        self.assertIsInstance(transport, CodexTransport)
+        self.assertEqual(transport.model_id, "custom-codex")
+        with patch.dict(os.environ, {"SKYNET_CODEX_MODEL": "process-model"}):
+            self.assertEqual(configured_transport().model_id, "process-model")
+
     def configure_provider(self):
         calls, answers = self.calls, self.answers
 
