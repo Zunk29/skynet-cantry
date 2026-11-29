@@ -141,7 +141,7 @@ Runtime cache, localStorage и автоматического fixture fallback �
 | `npm run typecheck` | PASS |
 | `npm test` | 35 unit/component tests PASS |
 | `npm run build` | PASS; без backend/mocks в runtime |
-| `npm run e2e` | 21 Chromium mock-HTTP tests PASS: 7 × 360/768/1280 |
+| `npm run e2e` | 39 Chromium mock-HTTP tests успешно: 13 × 360/768/1280 |
 
 Перед test/e2e валидируются 20 исходных примеров контракта Ajv 2020-12.
 Производные тестовые ответы также проверяются Ajv. Проверены latest
@@ -176,3 +176,52 @@ transitions, заголовки/первая смена/partial/failed, 44/45/70
 index_repository, search_graph и get_code_snippet с соседями; исходные
 literal YAML/Markdown/examples читались как пробелы покрытия графа.
 Root индекс и root config не изменялись.
+
+## Исправления после независимого CHANGES_REQUIRED — R1 / R2
+
+Отчёт рецензента: `docs/reviews/M06-M07.md` в отдельном review-worktree,
+report commit `b982bdea28058b203f58dea8d6be0b2f75c971e5`.
+Исходный проверенный авторский SHA:
+`a3e29291c209792d447fe0925d6ec9f531793caf`.
+Оба решения M06/M07 остаются **CHANGES_REQUIRED до повторной независимой
+проверки нового fix SHA**. Успешные команды автора не являются решением
+рецензента и не означают real-backend PASS.
+
+- **R1:** min конца периода теперь вычисляется от редактируемого начала.
+  Состояние полей живёт внутри keyed формы: при смене URL, Back/Forward
+  черновик сбрасывается к выбранным датам. Нативные required/min сохраняются:
+  обратный интервал не отправляется. Исправлен общий PeriodFilter, без
+  изменения API, URL-параметров и механизма отмены запросов.
+- **R2:** `overflow-wrap:anywhere` распространяется на h1/h2/h3, включая
+  полную тему расшифровки. Текст не обрезается и не скрывается overflow:hidden;
+  семантика dialog, фокус и ESC не менялись.
+
+Новый `frontend/e2e/review-regressions.spec.ts` содержит точные репро:
+
+1. Из URL `from=2026-11-29&to=2026-11-29` вводятся 27..28 и выполняется
+   обычный submit Chromium. Проверяются min, rangeUnderflow/checkValidity,
+   обе даты URL и новый HTTP-запрос с 27..28; затем Back/Forward/reload
+   и блокировка обратного черновика. Проверяются четыре потребителя формы:
+   населённый пункт, команда, сотрудник, список сессий.
+2. Из исходного `review.json`, с `number="188"` и
+   `topic="Сельскохозяйственноеинтернетсообщество"`, создаётся ответ,
+   валидированный Ajv по M01. Для обеих ролей открываются прямые URL
+   из отчёта. Проверяются clientWidth/scrollWidth **самого dialog и h3**,
+   границы viewport, полный текст и фактический перенос на 360 px, а не
+   только ширина document. Повторное открытие клавиатурой и ESC проверяет
+   возврат фокуса ссылке, в том числе из вложенного окна оснований.
+
+До исправления на исходном коде новые точечные проверки подтвердили R1:
+min оставался 29, rangeUnderflow=true/checkValidity=false; R2 на 360:
+dialog scrollWidth=356 при clientWidth=322 для каждой роли.
+После исправления 18 новых браузерных проверок проходят на 360/768/1280.
+Для обеих ролей на 360 измерены dialog scrollWidth/clientWidth=322/322,
+h3 scrollWidth/clientWidth=292/292, высота h3=63 при line-height=21:
+полный заголовок перенесён на три строки, а не обрезан.
+Вместе с исходными 21 сценариями — 39. Unit/component тестов остаётся 35;
+все 20 общих примеров и производные ответы валидируются по схеме.
+Полный повтор: `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`.
+JSON измерений и скриншоты — в игнорируемом `frontend/test-results/`.
+
+Контрактные пробелы M06 и ограничения real-backend интеграции выше не
+изменены этим исправлением; повторный reviewer проверяет новый HEAD.

@@ -43,10 +43,17 @@ export function PeriodFilter() {
     next.set('from', String(form.get('from'))); next.set('to', String(form.get('to')));
     setParams(next);
   }}>
-    <label>С даты<input required name="from" type="date" defaultValue={params.get('from') ?? ''} /></label>
-    <label>По дату<input required name="to" type="date" defaultValue={params.get('to') ?? ''} min={params.get('from') ?? undefined} /></label>
+    <PeriodDateInputs from={params.get('from') ?? ''} to={params.get('to') ?? ''} />
     <button type="submit">Показать период</button>
   </form>;
+}
+function PeriodDateInputs({ from, to }: { from: string; to: string }) {
+  // The parent form's URL key remounts this draft on Back/Forward or filter change.
+  const [draftFrom, setDraftFrom] = useState(from);
+  return <>
+    <label>С даты<input required name="from" type="date" value={draftFrom} onChange={e => setDraftFrom(e.target.value)} /></label>
+    <label>По дату<input required name="to" type="date" defaultValue={to} min={draftFrom || undefined} /></label>
+  </>;
 }
 export function SupervisorNavigation() {
   const [params] = useSearchParams();
