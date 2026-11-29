@@ -36,6 +36,10 @@ assert request.model_dump(by_alias=True) == {"accountId": "manager-1"}
   и персональными `memberOverviews`. `ManagerProfile` содержит обзор, счётчики
   пунктов/сессий, доступные сессии и состояние сводки. Диалоги профиля получают
   через списки разрешённых сессий, не через скрытый полный источник сводки.
+- `Sales.visitToApplication/applicationToConnection` имеют тип
+  `ConversionMetric`, специализацию `Metric` с долей 0–1 и обязательными
+  nullable-ключами `numerator/denominator` без default. Обычный `Metric` для
+  количеств по-прежнему допускает частичное подтверждённое число.
 - Сводки: `SummaryJob` — общая транспортная оболочка; ровно один владелец по
   `SummaryType`, типизированное содержимое `DailySummary`/`WeeklySummary`.
   `completed` требует содержимое и `completedAt`; `failed` — `errorMessage`.
@@ -136,8 +140,12 @@ DTO не повышает это до замечания (см. реестр).
 0 price + 1 unknown = 1 отключение. Между колонками нет общего итога.
 `overview-billing-unavailable.json` отключает источник активаций и отключений:
 оба значения и вторая конверсия null; 17 и 15% остаются известны.
-Пример quality — отдельные 2 пригодных анализа, 7/10 применимых оценок;
+Пример quality — 10 пригодных анализов с одним критерием demo-v1 на диалог:
+7 выполнений из 10 применимых оценок. Период обзора — московские сутки
+2026-11-29, совпадает с workDate выезда dispatch-1 и временем его сессии.
 20 коммерческих визитов не означают 20 разобранных разговоров.
+`sales-partial.json` отдельно показывает частичные подтверждённые количества
+и null-конверсии с явно переданными nullable-ключами базы.
 
 Другие примеры: первая смена без истории; предыдущий частичный completed итог;
 неразобранный визит с max signed BIGINT строкой; finding отсутствующего действия
@@ -155,6 +163,7 @@ PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m unittes
 PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python contracts/build_openapi.py --check
 /Users/zunk/Documents/projects/skynet/.venv/bin/python -m ruff check --select E4,E7,E9,F,I src tests contracts/build_openapi.py
 /Users/zunk/Documents/projects/skynet/.venv/bin/python -m ruff format --check src tests contracts/build_openapi.py
+PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m mypy --follow-imports=silent src/skynet_llm/signal/dto.py
 ```
 
 Для независимой проверки нужен другой агент и авторский SHA. Реальный HTTP,

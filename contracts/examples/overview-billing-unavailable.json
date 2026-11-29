@@ -1,6 +1,6 @@
 {
   "scope": {"kind": "location", "id": "23", "dispatchId": "dispatch-1"},
-  "period": {"start": "2026-11-27T21:00:00Z", "end": "2026-11-28T21:00:00Z"},
+  "period": {"start": "2026-11-28T21:00:00Z", "end": "2026-11-29T21:00:00Z"},
   "asOf": "2026-11-29T12:00:00Z",
   "source": "demo",
   "sales": {
@@ -23,7 +23,7 @@
     "total": {"value": 2, "coverage": "complete"},
     "rows": [{"topicCode": "termination_request", "label": "Запрос о расторжении", "count": {"value": 2, "coverage": "complete"}}]
   },
-  "quality": {"met": 7, "evaluated": 10, "ratio": 0.7, "reviewedDialogs": 2, "rubricVersions": ["demo-v1"], "criteria": [
+  "quality": {"met": 7, "evaluated": 10, "ratio": 0.7, "reviewedDialogs": 10, "rubricVersions": ["demo-v1"], "criteria": [
     {"id": "explain_price", "rubricVersion": "demo-v1", "label": "Объяснили стоимость", "met": 7, "evaluated": 10}
   ], "reasonCode": null},
   "focus": null

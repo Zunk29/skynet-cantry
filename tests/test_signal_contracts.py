@@ -6,7 +6,9 @@ import copy
 import json
 import runpy
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
@@ -183,6 +185,137 @@ class SignalContractTests(unittest.TestCase):
         self.assertIsNone(missing.sales.application_to_connection.value)
         self.assertEqual(missing.losses.without_application.value, 17)
         self.assertEqual(missing.sales.visit_to_application.value, 0.15)
+
+    def test_sales_conversions_require_bounded_complete_known_base(self) -> None:
+        original = example("overview-20-3-2.json")
+        invalid_metrics = [
+            {"value": 0.15, "coverage": "complete"},
+            {"value": 42, "coverage": "complete"},
+            {"value": 0.15, "coverage": "partial"},
+            {"value": None, "coverage": "unavailable"},
+            {"value": 42, "coverage": "complete", "numerator": 3, "denominator": 20},
+            {"value": 0.15, "coverage": "partial", "numerator": 3, "denominator": 20},
+            {
+                "value": 0.15,
+                "coverage": "unavailable",
+                "numerator": 3,
+                "denominator": 20,
+            },
+            {
+                "value": 0.15,
+                "coverage": "complete",
+                "numerator": None,
+                "denominator": None,
+            },
+            {"value": 0, "coverage": "complete", "numerator": 0, "denominator": 0},
+            {"value": None, "coverage": "partial", "numerator": 3, "denominator": None},
+        ]
+        for field in ("visitToApplication", "applicationToConnection"):
+            for invalid in invalid_metrics:
+                with self.subTest(field=field, metric=invalid):
+                    overview = copy.deepcopy(original)
+                    overview["sales"][field] = invalid
+                    with self.assertRaises(ValidationError):
+                        dto.Sales.model_validate(overview["sales"])
+                    with self.assertRaises(ValidationError):
+                        dto.Overview.model_validate(overview)
+                    self.assertFalse(
+                        self.schema_validator("Sales").is_valid(overview["sales"])
+                    )
+                    self.assertFalse(
+                        self.schema_validator("Overview").is_valid(overview)
+                    )
+
+        # Count metrics retain partial confirmed values; only conversions are null.
+        partial = example("sales-partial.json")
+        sales = dto.Sales.model_validate(partial)
+        self.schema_validator("Sales").validate(partial)
+        self.assertEqual(sales.new_visits.value, 20)
+        self.assertEqual(sales.applications.value, 3)
+        self.assertIsNone(sales.visit_to_application.value)
+        self.assertIsNone(sales.application_to_connection.value)
+        for field in ("visitToApplication", "applicationToConnection"):
+            sales_payload = copy.deepcopy(original["sales"])
+            sales_payload[field] = {
+                "value": None,
+                "coverage": "complete",
+                "numerator": 0,
+                "denominator": 0,
+            }
+            dto.Sales.model_validate(sales_payload)
+            self.schema_validator("Sales").validate(sales_payload)
+
+    def test_overview_examples_match_dispatch_sessions_and_quality_base(self) -> None:
+        dispatch = dto.DispatchList.model_validate(example("dispatches.json")).items[0]
+        assignments = dto.AssignmentList.model_validate(
+            example("assignments.json")
+        ).items
+        sessions = dto.WorkSessionList.model_validate(
+            example("work-sessions.json")
+        ).items
+        midnight = datetime.combine(
+            dispatch.work_date, datetime.min.time(), ZoneInfo("Europe/Moscow")
+        )
+        for filename in ("overview-20-3-2.json", "overview-billing-unavailable.json"):
+            with self.subTest(filename=filename):
+                overview = dto.Overview.model_validate(example(filename))
+                self.assertEqual(overview.scope.dispatch_id, dispatch.id)
+                self.assertEqual(overview.scope.id, dispatch.location_id)
+                self.assertEqual(overview.period.start, midnight)
+                self.assertEqual(overview.period.end, midnight + timedelta(days=1))
+                for session in sessions:
+                    self.assertEqual(session.dispatch_id, dispatch.id)
+                    self.assertEqual(session.location_id, dispatch.location_id)
+                    self.assertEqual(
+                        session.mobile_office_id, dispatch.mobile_office_id
+                    )
+                    self.assertTrue(
+                        overview.period.start
+                        <= session.started_at
+                        < overview.period.end
+                    )
+                    self.assertTrue(
+                        any(
+                            assignment.id == session.assignment_id
+                            and assignment.dispatch_id == dispatch.id
+                            and assignment.manager_id == session.manager_id
+                            and session.id in assignment.work_session_ids
+                            for assignment in assignments
+                        )
+                    )
+                quality = overview.quality
+                self.assertEqual(sum(row.met for row in quality.criteria), quality.met)
+                self.assertEqual(
+                    sum(row.evaluated for row in quality.criteria), quality.evaluated
+                )
+                self.assertEqual(quality.ratio, quality.met / quality.evaluated)
+                self.assertEqual(
+                    len({(row.rubric_version, row.id) for row in quality.criteria}),
+                    len(quality.criteria),
+                )
+                for row in quality.criteria:
+                    self.assertIn(row.rubric_version, quality.rubric_versions)
+                    self.assertLessEqual(row.met, row.evaluated)
+                    self.assertLessEqual(row.evaluated, quality.reviewed_dialogs)
+                for name in ("review.json", "review-not-analyzed.json"):
+                    review = dto.DialogueReview.model_validate(example(name))
+                    self.assertIn(
+                        review.work_session_id, {session.id for session in sessions}
+                    )
+                    self.assertTrue(
+                        overview.period.start
+                        <= review.occurred_at
+                        < overview.period.end
+                    )
+                    self.assertLessEqual(review.occurred_at, overview.as_of)
+        full = dto.Overview.model_validate(example("overview-20-3-2.json"))
+        missing = dto.Overview.model_validate(
+            example("overview-billing-unavailable.json")
+        )
+        self.assertEqual(full.period, missing.period)
+        self.assertEqual(full.quality, missing.quality)
+        self.assertEqual(full.scope, missing.scope)
+        self.assertEqual(full.as_of, missing.as_of)
 
     def test_category_outcome_database_matrix(self) -> None:
         payload = example("review-not-analyzed.json")

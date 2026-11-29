@@ -6,6 +6,7 @@
   "work-previous-summary.json": "WorkContext",
   "overview-20-3-2.json": "Overview",
   "overview-billing-unavailable.json": "Overview",
+  "sales-partial.json": "Sales",
   "review.json": "DialogueReview",
   "review-not-analyzed.json": "DialogueReview",
   "import-partial.json": "ImportJob",

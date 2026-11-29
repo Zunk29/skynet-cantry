@@ -345,7 +345,7 @@ class Metric(DTO):
             raise ValueError("zero denominator requires null value")
         if (self.numerator is None) != (self.denominator is None):
             raise ValueError("conversion requires both numerator and denominator")
-        if self.denominator is not None:
+        if self.numerator is not None and self.denominator is not None:
             if self.numerator > self.denominator:
                 raise ValueError("conversion numerator exceeds denominator")
             if self.value is not None:
@@ -353,6 +353,61 @@ class Metric(DTO):
                     raise ValueError("incomplete conversion base requires null value")
                 if abs(self.value - self.numerator / self.denominator) > 1e-12:
                     raise ValueError("conversion must equal numerator / denominator")
+        return self
+
+
+class ConversionMetric(Metric):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {"value": {"type": "number"}},
+                        "required": ["value"],
+                    },
+                    "then": {
+                        "properties": {
+                            "coverage": {"const": "complete"},
+                            "numerator": {"type": "integer"},
+                            "denominator": {"type": "integer", "minimum": 1},
+                        }
+                    },
+                },
+                {
+                    "anyOf": [
+                        {
+                            "properties": {
+                                "numerator": {"type": "integer"},
+                                "denominator": {"type": "integer"},
+                            }
+                        },
+                        {
+                            "properties": {
+                                "numerator": {"type": "null"},
+                                "denominator": {"type": "null"},
+                            }
+                        },
+                    ]
+                },
+            ]
+        }
+    )
+
+    value: Ratio | None
+    numerator: Count | None = Field(...)
+    denominator: Count | None = Field(...)
+
+    @model_validator(mode="after")
+    def valid_conversion(self) -> Self:
+        if self.value is not None:
+            if self.coverage != Coverage.COMPLETE:
+                raise ValueError("incomplete conversion base requires null value")
+            if (
+                self.numerator is None
+                or self.denominator is None
+                or self.denominator == 0
+            ):
+                raise ValueError("non-null conversion requires a known positive base")
         return self
 
 
@@ -367,8 +422,8 @@ class Sales(DTO):
     new_visits: Metric
     applications: Metric
     connected: Metric
-    visit_to_application: Metric
-    application_to_connection: Metric
+    visit_to_application: ConversionMetric
+    application_to_connection: ConversionMetric
     coverage: SalesCoverage
 
 
@@ -450,7 +505,11 @@ class Reply(DTO):
     def valid_timing(self) -> Self:
         if (self.start_ms is None) != (self.end_ms is None):
             raise ValueError("supply both reply timestamps or neither")
-        if self.start_ms is not None and self.end_ms <= self.start_ms:
+        if (
+            self.start_ms is not None
+            and self.end_ms is not None
+            and self.end_ms <= self.start_ms
+        ):
             raise ValueError("endMs must exceed startMs")
         return self
 
@@ -512,8 +571,8 @@ class DialogueListItem(DTO):
                 Outcome.CONTRACT_TERMINATION,
             },
         }
-        if self.outcome != Outcome.UNDETERMINED and self.outcome not in allowed.get(
-            self.category, set()
+        if self.outcome != Outcome.UNDETERMINED and (
+            self.category is None or self.outcome not in allowed[self.category]
         ):
             raise ValueError("category/outcome combination violates database contract")
         return self
@@ -618,7 +677,8 @@ class Overview(DTO):
     @field_validator("as_of")
     @classmethod
     def utc_as_of(cls, value: AwareDatetime) -> AwareDatetime:
-        if value.utcoffset().total_seconds() != 0:
+        offset = value.utcoffset()
+        if offset is None or offset.total_seconds() != 0:
             raise ValueError("asOf must be UTC")
         return value
 
@@ -847,10 +907,16 @@ class DateRangeQuery(DTO):
             )
         if (self.from_date is None) != (self.to_date is None):
             raise ValueError("from and to must be supplied together")
-        if self.from_date is not None and self.to_date < self.from_date:
+        if (
+            self.from_date is not None
+            and self.to_date is not None
+            and self.to_date < self.from_date
+        ):
             raise ValueError("to must not precede from")
-        if self.as_of is not None and self.as_of.utcoffset().total_seconds() != 0:
-            raise ValueError("asOf must be UTC")
+        if self.as_of is not None:
+            offset = self.as_of.utcoffset()
+            if offset is None or offset.total_seconds() != 0:
+                raise ValueError("asOf must be UTC")
         return self
 
 

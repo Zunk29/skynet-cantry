@@ -33,6 +33,13 @@ def schemas() -> dict:
         by_alias=True,
     )
     result = document["$defs"]
+    # Keep subclass-required nullable fields and JSON Schema conditionals intact:
+    # ConversionMetric is not interchangeable with the count-only Metric payload.
+    for name in ("visitToApplication", "applicationToConnection"):
+        if result["Sales"]["properties"][name] != {
+            "$ref": "#/components/schemas/ConversionMetric"
+        }:
+            raise ValueError("Sales conversions must use ConversionMetric")
     for name in dto.__all__:
         value = getattr(dto, name)
         if isinstance(value, type) and issubclass(value, StrEnum):
