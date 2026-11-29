@@ -1,4 +1,7 @@
-# M05 — phase A: чистый расчёт отчётов
+# M05 — расчёт отчётов и сервисы итогов
+
+Актуальная интеграция сервисов описана в разделе **«Завершение phase B»**
+ниже. Следующий раздел сохраняет историю phase A и её ограничения на тот момент.
 
 База: `fae21fea56ab9ec71a7952ef5f689b9435784440`, ветка
 `feature/m05-reporting`, worktree `.local/worktrees/m05`.
@@ -237,3 +240,100 @@ MCP: сначала `search_graph` проекта `skynet`, затем `index_re
 `docs/` исключён из индекса, поэтому ТЗ прочитан напрямую.
 Child/subagent tool в доступном каталоге отсутствует. Авторский прогон
 не заменяет независимый review родительским агентом текущего HEAD.
+
+## Завершение phase B — авторская реализация
+
+База `b7612cb`, ветка `feature/finish-report-services`. Изменены только
+`report_service.py`, `summaries.py`, два одноимённых тестовых файла и этот документ.
+App/bootstrap, общий контракт, формулы, источники и legacy не менялись.
+По актуальному указанию владельца новые ревью не запускались.
+
+### Исправления и подтверждённые границы
+
+- `team_overview` заполняет обязательный `Team.members` из истории членства,
+  пересекающей период запроса, только для сотрудников разрешённых сессий и
+  назначений доступных выездов. Полный состав команды не подставляется.
+  Проверены как доступ к пункту, так и отдельный grant одной сессии.
+- По умолчанию пункт выбирает последний разрешённый выезд по `(work_date, id)`,
+  даже пустой. В текущих фикстурах это `dispatch-5-2026-11-29`, не учебный
+  `CURRENT_DISPATCH_ID`. Проверки 20/3/2, 17 потерь и качества явно выбирают
+  `CURRENT_DISPATCH_ID`; правило latest не ослаблено.
+- `TxtAnalysis` читается через публичные `source_coverage`,
+  `checklist_for_display`, `result` и сохранённый `guideline_snapshot`.
+  Тесты охватывают исторический v1/v4 и текущий v2/v5, включая их совместное
+  использование в дневной сводке.
+- Новых воспроизводимых логических ошибок в `summaries.py` не найдено;
+  изменения этого файла — только форматирование. Дополнительный тест проверяет,
+  что визит после первой отсечки не попадает в текст, счётчики и
+  `summary_sources` даже при успешном повторе failed-задания позже этой отсечки.
+  Существующие тесты проверяют ожидание вне lock, поздний принятый анализ,
+  partial при timeout, неизменность опубликованных источников, ACL всех
+  сессий, закрытие дня и недельную календарную границу.
+
+### Публичные API для app/bootstrap
+
+```python
+ReportsService(
+    repo, catalog, policy, clock, sources, extra_attributes=None,
+    *, dialogue_item=None, analysis_state=None,
+    confirmed_rubrics=frozenset({"consultation-4"}), criterion_mapping=(),
+)
+```
+
+`sources` — `CommercialSources` либо callable без аргументов;
+`extra_attributes` — callable, возвращающий mapping по dialogue ID.
+`dialogue_item(record, snapshot)` и `analysis_state(dialogue_id)` позволяют
+использовать текущую проекцию M04 без обращения к внутренностям очереди.
+
+- `location_overview(account, location_id, query) -> dto.Overview`
+- `team_overview(account, team_id, query) -> dto.TeamOverview`
+- `manager_profile(account, manager_id, query) -> dto.ManagerProfile`
+- `loss_evidence(account, scope_kind, scope_id, query, reason_code=None,
+  loss_kind=None) -> dto.LossEvidenceList`
+- `work_context(account) -> dto.WorkContext`
+
+`query` — `dto.DateRangeQuery`; даты включительны, выезд и даты взаимоисключаются.
+Низкоуровневые `inputs_for` / `overview_for` требуют согласованного снимка под
+repository lock и повторно проверяют все переданные сессии.
+
+```python
+SummaryService(
+    repo, policy, work, clock, reports, pending_jobs=None,
+    *, wait_timeout=1.0, builder=None,
+)
+```
+
+- `finalize_daily(account, manager_id, day: date) -> dto.SummaryJob`
+- `finalize_weekly(account, location_id, week_start: date) -> dto.SummaryJob`
+- `summary_job(record) -> dto.SummaryJob` — проекция записи для GET задания;
+  вызывающий контроллер предварительно проверяет `policy.summary`.
+- `DayWaiter.wait_for_day(manager_id, value, cutoff, timeout) -> bool` —
+  публичный порт M04, совместимый с сервисом импорта.
+
+Для сохранения времени первой отсечки и идемпотентности использовать сервис,
+не собирать сводку и связи вручную в HTTP-обработчике.
+
+### Авторские проверки
+
+Общий Python: `/Users/zunk/Documents/projects/skynet/.venv/bin/python`,
+из worktree, с `PYTHONPATH=src` для unittest/mypy.
+
+- `python -m unittest discover -s tests -p test_signal_report_service.py -v`:
+  **14 успешно**.
+- `python -m unittest discover -s tests -p test_signal_summaries.py -v`:
+  **13 успешно**.
+- `python -m unittest discover -s tests -v`: **336 тестов, 2 failures,
+  1 skipped**. Оставшиеся известные failures вне разрешённых файлов:
+  `test_signal_analysis.SignalAnalysisTests.test_local_adapter_requires_injection_uses_tempfile_and_core`
+  и `test_signal_imports.SignalImportTests.test_explicit_needs_review_refinement_keeps_analysis_id`.
+  Оба ожидают completed, но получают needs_review; их исправляет автор legacy/analysis.
+- `python -m ruff check src tests`: успешно.
+- `python -m ruff format --check src tests`: единственное замечание —
+  существующий `tests/test_signal_imports.py`, вне разрешённых файлов.
+  Проверка четырёх затронутых Python-файлов успешна.
+- `python -m mypy --strict src/skynet_llm/signal/report_service.py
+  src/skynet_llm/signal/summaries.py tests/test_signal_report_service.py
+  tests/test_signal_summaries.py`: успешно, без подавлений.
+
+Это авторские тесты, не заявление о готовности ещё не подключённых HTTP-маршрутов.
+Браузер и реальные внешние источники здесь не проверялись.
