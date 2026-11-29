@@ -347,3 +347,224 @@ missing/null/non-object report/result, недостающие и неверны�
 После исправлений авторский прогон: **82 tests PASS**
 (45 baseline + 37 M04), Ruff check/format — PASS, mypy шести файлов — PASS.
 Сценарии Phase B и остальные ограничения выше остаются в силе.
+
+## M04 Phase B · зависимая авторская реализация импорта
+
+Основание Phase B: author Phase A `264fe931641e5caf1c89f9fbd6a7ba2e06d6a135`,
+затем разрешённый `--no-ff` merge зависимости M02/M03
+`d28c6de373f791fae952af34342ccc386d437549` (merge `d1f8f79`).
+Это **зависимая feature, не финальная интеграция**: независимые проверки
+Phase A и M02/M03 на момент начала Phase B ещё выполнялись.
+Изменения Phase B только в `signal/imports.py`, `tests/test_signal_imports.py`
+и этом дополнении; публичные foundation/DTO/core/HTTP не изменяются.
+Описанные выше ограничения Phase A о ненаписанном job service относятся к
+историческому этапу A; реализация и ограничения B перечислены здесь.
+
+### Публичные методы для M05/M08
+
+```python
+ImportJobStore(repository: Repository)
+ImportJobStore.snapshot() -> Mapping[str, ImportJobState]
+
+ImportService(
+    repository: Repository,
+    policy: AccessPolicy,
+    clock: Clock,
+    analysis_adapter: AnalysisAdapter,
+    transcriber: TranscriptionAdapter | None = None,
+    *,
+    store: ImportJobStore | None = None,
+    max_upload_bytes: int = 8 * 1024 * 1024,
+    max_segments: int = 100,
+    checklist_version: str | None = None,
+    executor: Executor | None = None,
+    analysis_timeout: float = 30.0,
+    transcription_timeout: float = 30.0,
+    source_wait_timeout: float = 30.0,
+    max_attempts: int = 1,      # допустимо 1..5
+    provider_workers: int = 2,
+)
+
+create(account, work_session_id, filename, data, idempotency_key,
+       source_occurred_at: datetime | str | None = None) -> dto.ImportJob
+get(account, job_id: str) -> dto.ImportJob
+retry(account, job_id: str, *,
+      refine_needs_review: bool = False) -> dto.ImportJob
+process(job_id: str) -> None
+start_workers(max_workers: int = 2) -> None
+schedule(job_id: str) -> Future[None]
+close(*, wait: bool = False) -> None
+stop(*, wait: bool = False) -> None
+
+attributes() -> Mapping[str, DialogueAttributes]
+status_for_dialogue(dialogue_id: str) -> dto.AnalysisStatus
+accepted_jobs(manager_id: str, value: date,
+              accepted_before: datetime) -> tuple[str, ...]
+pending_for_day(manager_id: str, value: date,
+                cutoff: datetime) -> tuple[str, ...]
+wait_for_day(manager_id: str, value: date,
+             cutoff: datetime, timeout: float) -> bool
+```
+
+`create/get/retry` — supervisor-only, всегда проверяют серверный Account
+через policy. `process/schedule`, методы cutoff, attributes/status и snapshot
+хранилища — **доверенные внутренние API**, не HTTP endpoints без авторизации.
+В composition root нужен один общий `ImportJobStore` на демо-repository:
+дополнительным facade передавать тот же store, а не создавать отдельную очередь
+над тем же repository. Все мутации store/attrs используют `repository.lock`.
+Store проверяет identity repository/lock. Snapshot — read-only mapping с
+deepcopy значений; исходные DTO/parsed transcript извне изменять store не могут.
+
+`create` возвращает `queued`, не запускает задачу сам даже при переданном
+executor. HTTP-адаптер может сначала вернуть 202 с queued DTO, затем своей
+background-задачей вызвать `schedule(job.id)` (или `process` вручную).
+Executor обязан реализовывать стандартный `concurrent.futures.Executor`.
+`start_workers` создаёт принадлежащий сервису ThreadPoolExecutor; переданный
+executor сервис не закрывает. Future позволяет явно наблюдать завершение.
+Очередь и attrs существуют только в памяти: восстановления после рестарта нет,
+bootstrap демо выполняется заново. `seed_initial_analyses` не добавлялся:
+M08 может отдельно прогнать seed через AnalysisAdapter и repository aggregate.
+
+### Приём и повторяемость
+
+Порядок: роль → scope требуемой сессии → проверка глобального ключа
+идемпотентности (также scope **его** сессии) → active manager/open/finalised guard
+для нового приёма. Менеджер получает 403 раньше разбора файла; чужой объект —
+404. Идентичный уже принятый запрос возвращает прежнее задание и после закрытия
+сессии, финализации дня или остановки service. Изменённый файл/контекст того же
+доступного ключа — 409. Ключи глобальны внутри store, не привязаны к actor ID:
+другой supervisor с доступом к той же сессии может повторить исходный запрос;
+ключ в чужой области не раскрывается через 409.
+
+Fingerprint включает исходные bytes, имя файла/его форматный контекст,
+workSessionId, UTC-нормализованный sourceOccurredAt (даже если JSON содержит
+свои времена) и запрошенную checklist_version. Неявных внешних ID нет.
+Парсинг/транскрибация идут вне repo lock. После них под `repository.atomic()`
+повторяются policy, ключ, active/open/finalised guard; только затем фиксируются
+job, source claims и зарезервированные BIGINT dialogue IDs. Закрытие сессии
+во время preflight не позволяет принять новую задачу.
+
+Каждый сегмент проверяется на полуоткрытый интервал сессии; для открытой —
+до следующей московской полуночи (то же правило, что foundation repository).
+Будущее время позже accepted_at не принимается. Непригодные времена и
+границы остаются segment errors; остальные сегменты проходят. Для будущего
+multi-day режима правило границы надо согласовать с repository отдельно.
+
+Source claims глобальны: тот же source_message_id с другой сессией или
+изменёнными текстом/репликами/временем/coverage/client metadata/classification
+даёт 409 **до** резервирования второго job. Новый Idempotency-Key для
+идентичного источника в той же сессии допустим, но переиспользует dialogue ID
+и принятый анализ. Claim и segment lease под общим lock защищают разные
+доставки; второй worker ждёт Condition с ограниченным monotonic timeout,
+а не вызывает параллельный повторный анализ того же визита.
+
+### Обработка и запись
+
+Вызов адаптера — вне repository lock, с отдельным ограниченным пулом provider
+calls. Результат повторно проходит `validate_analysis_projection`, включая
+current visit/session, весь transcript, coverage, snapshot и метаданные;
+явно запрошенная версия рубрики также не может быть проигнорирована.
+DTO findings из возвращённого объекта не считаются доверенными: они заново
+строятся из валидного полного отчёта Phase A.
+
+В одной repo-операции сохраняются DialogueRecord и aggregate
+`save_analysis(analysis, findings)`; store status устанавливается под тем же
+shared lock. Raw transcript, исходные reply ID/role/text/timing сохраняются;
+external client/application ID всегда `None`. Отдельный registry attrs берёт
+client_type только из source metadata, reason/topic остаются `unknown`.
+Attrs выдаются snapshot-копией; CommercialSources не меняется. M08 объединяет
+`data.sources.attributes.records` и `imports.attributes().values()` при
+построении доверенного провайдера дополнительных attrs для M05.
+
+При неправильном отчёте не создаётся анализ; сам проверенный transcript
+сохраняется с attrs и failed segment. При техническом отказе aggregate writer
+откатывается целиком; отдельная безопасная запись исходника сохраняет его
+доступность для явного retry. Хорошие сегменты остаются неизменными.
+`valid needs_review` — принятый анализ и **completed транспорт**, не failed job.
+`completed` analysis переиспользуется без overwrite; `needs_review` заменяется
+с прежним analysis ID только при явном opt-in уточнения.
+
+В публичном Repository нет update_dialogue: при первой успешной записи исход
+может нормализоваться из проверенного маршрута; у уже сохранённого после сбоя
+диалога при позднем уточнении исход остаётся прежним (включая undetermined).
+Сервис не обходит API через delete/reinsert или приватные таблицы. Client type
+также не угадывается из позднего маршрута. Это консервативное ограничение
+первого memory adapter, не подтверждение коммерческого события.
+
+После завершения job `completed_segments + failed_segments == detected_segments`.
+При queued/processing счётчики отражают уже известные ошибки/готовые сегменты.
+Parse errors и ошибки валидации неретрайны; технические недоступность/timeout/
+занятый source допускают retry. `retry(account,id)` выбирает только retryable
+failed segments и возвращает тот же job ID; хорошие не анализируются снова.
+Отдельный `refine_needs_review=True` дополнительно разрешает переанализ
+успешных needs_review, **не** completed анализов. Published source refs
+проверяются до уточнения и ещё раз aggregate repository при записи; публикация
+во время вызова модели не позволяет заменить старый report/findings/links.
+
+### Отсечка M05 и lifecycle
+
+`accepted_at` берётся из injected Clock и переводится в UTC. Cutoff включителен
+по instant (`accepted_at <= cutoff`); date — московская дата рабочей сессии.
+`accepted_jobs` возвращает точный набор принятых jobs, `pending_for_day` — только
+нетерминальные из них. Для стабильного набора M05 должен **в одном**
+`repository.atomic()` закрыть/запечатать день через foundation service и
+снять accepted_jobs snapshot. Тот же lock защищает новый приём, поэтому после
+seal новая задача дня не добавится. Запечатанный день не мешает завершить
+ранее принятые сегменты.
+
+`wait_for_day` один раз фиксирует выбранные IDs, ждёт Condition, использует
+monotonic deadline (не demo Clock) и возвращает False при исчерпании timeout;
+failed/partial также терминальны. Поздние результаты не изменяют опубликованный
+source set: M05 публикует свой снимок отдельно, а repository защищает refs.
+
+Provider concurrency ограничена `provider_workers`; запросов в незавершённом
+provider пуле больше этого числа не создаётся. `max_attempts` конечен, timeout
+на одну попытку конечен и положителен. После timeout поздний return не попадает
+в writer: в provider Future нет callback, сохраняющего report. Произвольные
+исключения внешнего вызова маскируются; в публичных job errors нет traceback,
+токенов, текста или exception.message. Логирования исходников нет.
+
+Python не умеет принудительно завершить выполняющийся thread: реальному
+transport/transcriber всё равно обязательны собственные I/O timeouts.
+`close(wait=False)` не ждёт такие вызовы, отменяет ещё не начатые futures
+принадлежащих пулов. Уже запущенный import worker может завершить принятый
+сегмент в пределах deadline; после истёкшего timeout поздний provider result
+не записывается.
+`close(wait=True)` подходит для корректно ограниченных/учебных провайдеров,
+но намеренно зависший внешний Python-код может задержать shutdown/выход
+интерпретатора. Принятые отменённые queued jobs не восстанавливаются: это демо,
+M05 при остановленном worker увидит timeout, а рестарт начинает новый bootstrap.
+
+### Авторские проверки Phase B и ограничения
+
+MCP: перед разработкой `search_graph/get_code_snippet` по публичным deps
+индекса `skynet-m02-m03`; coverage пяти использованных foundation путей —
+metadata_match/no_recorded_issue (best-effort). Прочитаны public API и ТЗ §5.1–5.2.
+
+```sh
+PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m unittest discover -s tests -v
+/Users/zunk/Documents/projects/skynet/.venv/bin/python -m ruff check src tests scripts/make_signal_demo.py
+/Users/zunk/Documents/projects/skynet/.venv/bin/python -m ruff format --check src tests scripts/make_signal_demo.py
+PYTHONPATH=src /Users/zunk/Documents/projects/skynet/.venv/bin/python -m mypy --follow-imports=silent src/skynet_llm/signal/imports.py tests/test_signal_imports.py
+```
+
+Новые Phase B tests: два canonical JSON визита, параллельный одинаковый ключ,
+другая доставка того же source, 409 для изменённого context/cross-session source,
+403 role/inactive и 404 scope/foreign key/job, replay после close/finalise,
+частичный разбор и границы Moscow, parse-only failure без визита, 413/415/422,
+demo WAV и отсутствие произвольного transcriber, failed retry без повтора good,
+невалидный/мутированный report без анализа, aggregate write rollback и attrs,
+полный snapshot/count/quotes/external IDs, valid needs_review/явное уточнение,
+публикация в ходе уточнения, cutoff/Condition timeout, поздний provider return
+без записи, конечный automatic retry, detached DTO/store/attrs, injected
+executor/stop и close во время transcription preflight.
+
+HTTP route 202/background, настоящее приложение M08, интеграция формул и
+finalise orchestration M05, настоящий transcriber/LLM, рестарт процесса и
+полная сквозная приёмка здесь не проверялись. Foundation зависит от итогов
+своего review; Phase B требует отдельного независимого reviewer на новом HEAD.
+
+Итог авторского прогона Phase B: **150 unittest PASS**
+(45 исходных + 44 M02/M03 + 37 Phase A + 24 Phase B).
+Ruff check/format для `src tests` и demo script — PASS;
+mypy новых `imports.py` / `test_signal_imports.py` — PASS.
