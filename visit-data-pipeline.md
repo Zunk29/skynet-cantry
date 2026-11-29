@@ -1,6 +1,6 @@
 # SkyNet — пайплайн и минимальная схема данных
 
-[Общая схема](mobile-office-analysis.excalidraw) · [Детальный пайплайн](visit-data-pipeline.excalidraw) · [PNG](visit-data-pipeline.png) · [Схема БД](visit-data-storage.excalidraw) · [PNG](visit-data-storage.png) · [ADR-001](ADR-001-visit-analytics.md)
+[Детальный пайплайн (PNG)](visit-data-pipeline.png) · [Схема БД (PNG)](visit-data-storage.png) · [ADR-001](ADR-001-visit-analytics.md)
 
 **Для пилота: одна новая БД, две таблицы — `visits` и `signals`.** Плюс два существующих источника: CRM и техсистема. В закрытом файловом хранилище остаётся только обезличенная расшифровка с таймкодами. Аудио нужно на время STT и удаляется после сохранения текста. Схема логическая: формат полей и физические типы можно выбрать при реализации.
 
