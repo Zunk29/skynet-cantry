@@ -6,6 +6,16 @@ test('real API: login, source report, import, review, close and publish', async 
   await page.goto('/');
   const account = page.getByRole('combobox', { name: 'Демо-аккаунт' });
   await expect(account).toBeEnabled();
+  await account.selectOption('manager-1');
+  await expect(page.getByRole('heading', { name: 'С прошлой смены', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Сильные стороны', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Над чем поработать', exact: true })).toBeVisible();
+  const previousWork = await page.request.get('/api/v2/me/work');
+  const previousSummary = (await previousWork.json()).lastPublishedDailySummary;
+  expect(previousSummary.workDate).toBe('2026-11-28');
+  await expect(page.getByText(previousSummary.summaryText, { exact: true })).toBeVisible();
+  expect(previousSummary.strengthsText).toBeTruthy();
+  expect(previousSummary.weaknessesText).toBeTruthy();
   await account.selectOption('supervisor');
   await expect(page.getByRole('heading', { name: 'Населённые пункты', exact: true })).toBeVisible();
   await page.goto('/supervisor/locations/1?dispatchId=dispatch-1-2026-11-29');

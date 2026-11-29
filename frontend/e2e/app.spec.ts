@@ -11,7 +11,13 @@ test('M06 manager feedback, keyboard dialog, ESC focus and URL restoration (mock
   const http = await mockHttp(page, 'manager');
   await page.goto('/manager');
   await expect(page.getByRole('heading', { name: 'Моя смена', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Последняя ошибка' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Разделы менеджера' })).toHaveCount(0);
+  await expect(page.getByText('Каждый разговор важен')).toHaveCount(0);
+  expect(await page.evaluate(async () => {
+    await document.fonts.load('16px "SkyNet Roboto Condensed"', 'Моя смена');
+    return [...document.fonts].some(font => font.family === 'SkyNet Roboto Condensed' && font.status === 'loaded');
+  })).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Недочёты' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'С прошлой смены' })).toBeVisible();
   await expect(page.getByText('Без пригодного разбора: 1', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: /Загрузить/ })).toHaveCount(0);

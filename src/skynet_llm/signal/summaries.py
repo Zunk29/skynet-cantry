@@ -172,7 +172,7 @@ class SummaryService:
                     period_start=start,
                     period_end=end,
                     model_name="deterministic-demo",
-                    prompt_version="signal-summary-code-v1",
+                    prompt_version="signal-summary-code-v2",
                     created_at=aware_utc(self.clock.now()),
                 )
                 self._sessions(account, snap, record)
@@ -337,6 +337,63 @@ class SummaryService:
             labels[key] = label
             groups[key].add(analysis.dialogue_id)
             affected.add(analysis.dialogue_id)
+        evaluated: dict[tuple[str, str], int] = defaultdict(int)
+        met: dict[tuple[str, str], int] = defaultdict(int)
+        for analysis in completed.values():
+            titles = {c.id: c.title for c in analysis.guideline_snapshot.criteria}
+            for item in analysis.report.checklist_for_display:
+                if item.status not in {"met", "partial", "missed"}:
+                    continue
+                key = (analysis.guideline_snapshot.version, item.id)
+                labels[key] = titles[item.id]
+                evaluated[key] += 1
+                if item.status == "met":
+                    met[key] += 1
+        # Same 70% band as the quality view; never infer a strength from no finding.
+        strong = sorted(
+            (key for key in met if met[key] / evaluated[key] >= 0.7),
+            key=lambda key: (-met[key] / evaluated[key], -evaluated[key], key),
+        )[:3]
+        weak = sorted(groups, key=lambda key: (-len(groups[key]), key))[:3]
+        total = len(dialogues)
+        summary_text = (
+            f"За смену учтено диалогов: {total}. "
+            f"Пригодных разборов: {len(completed)}. "
+            f"Диалогов с недочётами по методичке: {len(affected)}."
+        )
+        if unreviewed:
+            summary_text += (
+                f" Без пригодного разбора: {unreviewed}. "
+                "Выводы относятся только к разобранным разговорам."
+            )
+        strengths_text = (
+            "Лучше всего получались следующие действия: "
+            + "; ".join(
+                f"«{labels[key]}» — выполнено в {met[key]} из {evaluated[key]} "
+                "диалогов, где пункт удалось оценить"
+                for key in strong
+            )
+            + ". Сохраняйте этот подход в следующих консультациях."
+            if strong
+            else "Пока недостаточно подтверждённых выполнений, "
+            "чтобы выделить сильные стороны."
+        )
+        weaknesses_text = (
+            "В следующей смене стоит уделить внимание следующим темам: "
+            + "; ".join(
+                f"«{labels[key]}» — недочёты в {len(groups[key])} "
+                f"из {len(completed)} разобранных диалогов"
+                for key in weak
+            )
+            + ". Подробности и обоснования — в связанных диалогах."
+            if weak
+            else (
+                "В доступных разборах недочёты по методичке не зафиксированы. "
+                "Это не означает, что все действия удалось оценить."
+                if completed
+                else "Пригодных разборов нет: слабые стороны оценить нельзя."
+            )
+        )
         return dto.DailySummary(
             id=record.id,
             manager_id=record.manager_id,
@@ -348,6 +405,9 @@ class SummaryService:
             reviewed_dialogs=len(completed),
             unreviewed_dialogs=unreviewed,
             dialogues_with_findings=len(affected),
+            summary_text=summary_text,
+            strengths_text=strengths_text,
+            weaknesses_text=weaknesses_text,
             missed_criteria=[
                 dto.MissedCriterion(
                     id=key[1],

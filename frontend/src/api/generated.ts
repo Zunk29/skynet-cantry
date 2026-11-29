@@ -556,6 +556,21 @@ export interface components {
             dialoguesWithFindings: number;
             /** Missedcriteria */
             missedCriteria: components["schemas"]["MissedCriterion"][];
+            /**
+             * Summarytext
+             * @default null
+             */
+            summaryText: string | null;
+            /**
+             * Strengthstext
+             * @default null
+             */
+            strengthsText: string | null;
+            /**
+             * Weaknessestext
+             * @default null
+             */
+            weaknessesText: string | null;
         };
         /** DateRangeQuery */
         DateRangeQuery: {

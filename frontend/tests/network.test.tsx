@@ -100,12 +100,12 @@ it('account switch discards work cache, derives role from Me, does not retain ma
     throw new Error(`Unexpected ${path}`);
   });
   render(<MemoryRouter initialEntries={['/manager']}><App /></MemoryRouter>);
-  expect(await screen.findByText('Последняя ошибка')).toBeVisible();
+  expect(await screen.findByText('Недочёты')).toBeVisible();
   fireEvent.change(screen.getByLabelText('Демо-аккаунт'), { target: { value: 'supervisor' } });
-  expect(screen.queryByText('Последняя ошибка')).not.toBeInTheDocument();
+  expect(screen.queryByText('Недочёты')).not.toBeInTheDocument();
   expect(await screen.findByRole('heading', { level: 1, name: 'Населённые пункты' })).toBeVisible();
   fireEvent.change(screen.getByLabelText('Демо-аккаунт'), { target: { value: managerMe.accountId } });
-  expect(await screen.findByText('Последняя ошибка')).toBeVisible();
+  expect(await screen.findByText('Недочёты')).toBeVisible();
   expect(fetch.mock.calls.filter(([url]) => url === '/api/v2/me/work')).toHaveLength(2);
   expect(role).toBe('manager');
 });

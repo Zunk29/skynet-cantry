@@ -1,17 +1,23 @@
 import { api, type DTO } from '../api/client';
 import { useResource } from '../api/hooks';
-import { Card, dateLabel, LoadState, Notice, Quality } from '../components/ui';
+import { Card, dateLabel, instantLabel, LoadState, Notice, Quality } from '../components/ui';
 import { DialogueLink, Finding } from '../components/Review';
 import { Dialogues } from '../components/Dialogues';
 
+const feedbackTopics: Record<string, string> = {
+  'Уточнён адрес подключения': 'Уточнение адреса',
+  'Подтверждён канал ответа': 'Согласование канала ответа',
+};
+
 export function DailySummary({ summary, title }: { summary: DTO<'DailySummary'>; title: string }) {
-  return <Card title={title}><p className="eyebrow">{dateLabel(summary.workDate)}</p>
-    <p>Принято разборов: {summary.reviewedDialogs} · Диалогов с замечаниями: {summary.dialoguesWithFindings}</p>
+  return <Card title={title} className="daily-summary"><p className="eyebrow">Сводка за день · {dateLabel(summary.workDate)}</p>
+    <p>{summary.summaryText ?? `Принято разборов: ${summary.reviewedDialogs} · Диалогов с замечаниями: ${summary.dialoguesWithFindings}`}</p>
     {summary.coverage === 'partial' && <Notice>Частичный охват · Без пригодного разбора: {summary.unreviewedDialogs}</Notice>}
     {summary.coverage === 'unavailable' && <Notice>Охват сводки недоступен</Notice>}
+    {summary.strengthsText && <div className="summary-narrative strengths"><h3>Сильные стороны</h3><p>{summary.strengthsText}</p></div>}
+    {summary.weaknessesText && <div className="summary-narrative weaknesses"><h3>Над чем поработать</h3><p>{summary.weaknessesText}</p></div>}
+    {!summary.strengthsText && !summary.weaknessesText && <p className="muted">Текстовый отчёт для этой сохранённой сводки ещё не подготовлен.</p>}
     {summary.coverage === 'complete' && !summary.missedCriteria.length && <Notice>Ошибок по методичке не зафиксировано</Notice>}
-    {summary.missedCriteria.map(item => <details key={`${item.rubricVersion}:${item.id}`}><summary>{item.label} <b>· {item.count} диалогов</b></summary>
-      <ul className="list">{item.dialogueIds.map(id => <li key={id}><DialogueLink id={id} /></li>)}</ul></details>)}
   </Card>;
 }
 export function WorkSummary({ work }: { work: DTO<'WorkContext'> }) {
@@ -33,17 +39,30 @@ export function LatestError({ latest }: { latest: DTO<'DialogueListItem'> | null
   if (review.loading || review.error) return <Card title="Последний разбор"><LoadState resource={review}>{() => null}</LoadState></Card>;
   const findings = review.data?.analysisStatus === 'completed' ? review.data.findings.filter(f => f.kind === 'manager_error') : [];
   if (!findings.length) return null;
-  return <Card title="Последняя ошибка" className="accent">{findings.map((finding, i) => <Finding value={finding} key={i} />)}<DialogueLink id={id}>Открыть последний диалог</DialogueLink></Card>;
+  return <Card title="Недочёты" className="accent">
+    <p className="latest-dialogue-meta">Диалог № {(latest!.number ?? id).replace(/^№\s*/, '')} · <time dateTime={latest!.occurredAt}>{instantLabel(latest!.occurredAt)} МСК</time></p>
+    <p className="latest-dialogue-scope">Замечания только к этому разговору</p>
+    {findings.map((finding, i) => <details key={i}><summary>{feedbackTopics[finding.title] ?? finding.title}</summary><Finding value={finding} /></details>)}<DialogueLink id={id}>Открыть последний диалог</DialogueLink></Card>;
 }
 export function Manager({ me }: { me: DTO<'Me'> }) {
   const work = useResource('my-work', signal => api.get('/me/work', { signal }));
-  return <><div className="heading"><p className="eyebrow">Личный кабинет</p><h1>Моя смена</h1><p>{me.name}</p></div><div className="toolbar"><button onClick={work.retry} disabled={work.loading}>Обновить смену</button></div>
-    <LoadState resource={work}>{data => <>
-      <Card title={data.workSession?.locationName ?? 'Рабочая сессия ещё не открыта'}><p>{data.workDate ? dateLabel(data.workDate) : 'Первый рабочий день впереди'} · {data.workSession ? data.workSession.endedAt ? 'Сессия закрыта' : 'Сессия открыта' : 'Нет сессии'}</p>
-        {data.workSession && <small>Мобильный офис: {data.workSession.mobileOfficeId}</small>}
-      </Card>
-      <div className="grid"><div className="stack"><LatestError latest={data.latestDialogue} /><WorkSummary work={data} /></div>
-        <div className="stack"><Quality value={data.quality} />{data.workSession ? <Dialogues sessionId={data.workSession.id} own /> : <Card title="Диалоги для разбора"><Notice>Диалоги появятся после начала работы</Notice></Card>}</div></div>
-    </>}</LoadState>
-  </>;
+  return <div className="manager-content">
+      <section className="manager-heading">
+        <div className="manager-person"><span className="manager-avatar" aria-hidden="true">{me.name.trim().slice(0, 1)}</span><div><h1>Моя смена</h1><p className="manager-name">{me.name}</p>
+          {work.data && <p className="manager-location">{work.data.workSession?.locationName ?? 'Рабочая сессия ещё не открыта'}{work.data.workDate && <> · {dateLabel(work.data.workDate)}</>}</p>}
+        </div></div>
+        <div className="manager-actions">
+          {work.data && <span className={`session-status ${work.data.workSession && !work.data.workSession.endedAt ? 'is-open' : ''}`}><i aria-hidden="true" />{work.data.workSession ? work.data.workSession.endedAt ? 'Сессия закрыта' : 'Сессия открыта' : 'Нет сессии'}</span>}
+          <button onClick={work.retry} disabled={work.loading}>Обновить смену</button>
+        </div>
+      </section>
+      <LoadState resource={work}>{data => <>
+        <div className="manager-dashboard">
+          <div className="stack manager-feedback"><LatestError latest={data.latestDialogue} /><section className="manager-summary" aria-label="Итоги рабочего дня"><WorkSummary work={data} /></section></div>
+          <div className="stack manager-results"><div className="manager-quality"><Quality value={data.quality} /></div>
+            <div className="manager-dialogues">{data.workSession ? <Dialogues sessionId={data.workSession.id} own /> : <Card title="Диалоги для разбора"><Notice>Диалоги появятся после начала работы</Notice></Card>}</div>
+          </div>
+        </div>
+      </>}</LoadState>
+  </div>;
 }

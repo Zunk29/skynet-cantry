@@ -720,6 +720,9 @@ class DailySummary(DTO):
     unreviewed_dialogs: Count
     dialogues_with_findings: Count
     missed_criteria: list[MissedCriterion]
+    summary_text: Text | None = None
+    strengths_text: Text | None = None
+    weaknesses_text: Text | None = None
 
     @model_validator(mode="after")
     def valid_summary(self) -> Self:

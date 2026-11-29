@@ -8,6 +8,7 @@ import { ReviewOverlay } from './components/Review';
 import { Manager } from './pages/Manager';
 import { CatalogPage, EmployeePage, LocationPage, SupervisorNavigation, TeamPage } from './pages/Supervisor';
 import { ImportPage, SessionsPage } from './pages/Imports';
+import './manager.css';
 
 export function App() {
   const navigate = useNavigate();
@@ -31,7 +32,7 @@ export function App() {
     }
   };
   const meError = initial.error instanceof ApiFailure && initial.error.status === 401 ? undefined : initial.error;
-  return <><header className="top"><div className="top-inner"><Link to="/" className="identity" aria-label="SkyNet Signal — главная"><span className="brand">Sky<span>Net</span></span><span className="product">Signal<br />Аналитика консультаций</span></Link>
+  return <div className={me?.role === 'manager' ? 'manager-mode' : undefined}><header className="top"><div className="top-inner"><Link to="/" className="identity" aria-label="SkyNet Signal — главная"><span className="brand">Sky<span>Net</span></span><span className="product">Signal<br />Аналитика консультаций</span></Link>
     <div className="account"><span className="badge">Учебный источник · demo</span>
       <label>Демо-аккаунт<select aria-label="Демо-аккаунт" disabled={switching || initial.loading} value={account} onChange={e => selectAccount(e.target.value)}>
         <option value="" disabled>Выберите аккаунт</option>
@@ -67,7 +68,7 @@ export function App() {
         {!accounts.loading && !accounts.error && !accounts.items.length && <Notice>Демо-аккаунты недоступны</Notice>}
       </Card>}
     <footer>SkyNet Signal · Учебный контур · Время отчётов — Москва</footer>
-  </main></>;
+  </main></div>;
 }
 function Denied() {
   return <Card title="Раздел недоступен для текущей роли"><Notice>Роль берётся из серверной сессии, не из адреса страницы.</Notice><Link to="/">В свой кабинет</Link></Card>;

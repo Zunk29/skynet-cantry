@@ -56,6 +56,10 @@ class SummaryTests(unittest.TestCase):
             (2, 0, 2),
         )
         self.assertEqual(summary.coverage, dto.Coverage.COMPLETE)
+        self.assertIn("За смену учтено диалогов: 2.", summary.summary_text or "")
+        self.assertIn("Пригодных разборов: 2.", summary.summary_text or "")
+        self.assertIn("выполнено в 2 из 2", summary.strengths_text or "")
+        self.assertIn("недочёты в 2 из 2", summary.weaknesses_text or "")
         self.assertTrue(summary.missed_criteria)
         self.assertTrue(
             all(
@@ -69,7 +73,7 @@ class SummaryTests(unittest.TestCase):
             {"1", "2"},
         )
         record = self.repo.snapshot().summaries[result.id]
-        self.assertEqual(record.prompt_version, "signal-summary-code-v1")
+        self.assertEqual(record.prompt_version, "signal-summary-code-v2")
         self.assertEqual(record.model_name, "deterministic-demo")
         self.assertEqual((summary.period_start.hour, summary.period_end.hour), (21, 21))
         self.assertEqual(
@@ -95,6 +99,44 @@ class SummaryTests(unittest.TestCase):
             {s.analysis_id for s in self.repo.snapshot().summary_sources.values()},
             {"1", "2"},
         )
+
+    def test_narrative_uses_all_previous_day_dialogues_not_current_session(
+        self,
+    ) -> None:
+        first = save_teaching_analysis(self.repo, "91", "1")
+        save_teaching_analysis(self.repo, "92", "2")
+        save_teaching_analysis(self.repo, "4", "3")
+        result = self.service.finalize_daily(self.supervisor, "1", DAY)
+        assert result.daily_summary is not None
+        summary = result.daily_summary
+        self.assertIn("Пригодных разборов: 2.", summary.summary_text or "")
+        self.assertNotIn("из 3", summary.strengths_text or "")
+        met_ids = {
+            item.id
+            for item in first.report.checklist_for_display
+            if item.status == "met"
+        }
+        met_titles = {
+            criterion.title
+            for criterion in first.guideline_snapshot.criteria
+            if criterion.id in met_ids
+        }
+        self.assertTrue(
+            any(f"«{title}»" in (summary.strengths_text or "") for title in met_titles)
+        )
+        for criterion in first.guideline_snapshot.criteria:
+            if criterion.id not in met_ids:
+                self.assertNotIn(f"«{criterion.title}»", summary.strengths_text or "")
+
+    def test_no_usable_analysis_does_not_invent_strengths_or_weaknesses(self) -> None:
+        result = self.service.finalize_daily(self.supervisor, "1", DAY)
+        assert result.daily_summary is not None
+        summary = result.daily_summary
+        self.assertEqual(summary.coverage, dto.Coverage.PARTIAL)
+        self.assertIn("Пригодных разборов: 0.", summary.summary_text or "")
+        self.assertIn("Без пригодного разбора: 2.", summary.summary_text or "")
+        self.assertIn("недостаточно", summary.strengths_text or "")
+        self.assertIn("оценить нельзя", summary.weaknesses_text or "")
 
     def test_first_cutoff_excludes_later_visit_even_after_failed_retry(self) -> None:
         save_teaching_analysis(self.repo, "91", "1")
@@ -141,6 +183,12 @@ class SummaryTests(unittest.TestCase):
         assert result.daily_summary is not None
         self.assertEqual(result.status, dto.SummaryStatus.COMPLETED)
         self.assertEqual(result.daily_summary.coverage, dto.Coverage.PARTIAL)
+        self.assertIn(
+            "Выводы относятся только к разобранным разговорам.",
+            result.daily_summary.summary_text or "",
+        )
+        self.assertIn("выполнено в 1 из 1", result.daily_summary.strengths_text or "")
+        self.assertIn("недочёты в 1 из 1", result.daily_summary.weaknesses_text or "")
         self.assertEqual(
             (
                 result.daily_summary.reviewed_dialogs,
