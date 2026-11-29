@@ -7,6 +7,7 @@ from dotenv import dotenv_values
 from sqlalchemy import create_engine
 
 from skynet_llm.db import Base
+from skynet_llm.signal.sql_repository import SignalState  # noqa: F401 - register runtime table
 
 
 def main():

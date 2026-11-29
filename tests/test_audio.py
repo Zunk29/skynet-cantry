@@ -59,6 +59,9 @@ def wav_file(path, seconds=1):
 
 class AudioTests(unittest.TestCase):
     def setUp(self):
+        environment = patch.dict("os.environ")
+        environment.start()
+        self.addCleanup(environment.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -66,6 +69,7 @@ class AudioTests(unittest.TestCase):
             data_dir=str(self.root),
             pre_roll_seconds=0.1,
             closing_silence_seconds=0.1,
+            farewell_tail_seconds=0.1,
             silence_timeout_seconds=0.5,
             max_duration_seconds=2.0,
         )
@@ -121,7 +125,19 @@ class AudioTests(unittest.TestCase):
             self.feed()
         self.assertEqual(self.recorder.state, "recording")
 
-    def test_final_farewell_waits_for_silence(self):
+    def test_five_second_tail_ignores_speech_and_silence(self):
+        self.recorder.config = self.config.model_copy(
+            update={"farewell_tail_seconds": 5.0, "max_duration_seconds": 30.0}
+        )
+        self.start()
+        self.feed(text="до свидания", final=True, speech=True)
+        for _ in range(249):
+            self.feed(text="продолжение", final=True, speech=True)
+        self.assertEqual(self.recorder.state, "closing")
+        self.feed(speech=True)
+        self.assertEqual(self.recorder.state, "waiting")
+
+    def test_final_farewell_keeps_fixed_tail(self):
         self.start()
         self.feed(text="до свидания", final=True, speech=True)
         for _ in range(8):
@@ -130,20 +146,20 @@ class AudioTests(unittest.TestCase):
         capture = read_json(self.recorder.completed[0] / "capture.json")
         self.assertEqual(capture["end_reason"], "farewell")
 
-    def test_continuation_cancels_farewell(self):
+    def test_continuation_does_not_cancel_farewell(self):
         self.start()
         self.feed(text="до свидания", final=True, speech=True)
         self.feed(text="подождите еще вопрос", final=True, speech=True)
         for _ in range(8):
             self.feed()
-        self.assertEqual(self.recorder.state, "recording")
+        self.assertEqual(self.recorder.state, "waiting")
 
-    def test_farewell_followed_by_question_does_not_close(self):
+    def test_farewell_followed_by_question_still_closes(self):
         self.start()
         self.feed(text="до свидания подождите еще вопрос", final=True, speech=True)
         for _ in range(8):
             self.feed()
-        self.assertEqual(self.recorder.state, "recording")
+        self.assertEqual(self.recorder.state, "waiting")
 
     def test_second_farewell_kept_in_same_file(self):
         self.start()
@@ -305,13 +321,13 @@ class AudioTests(unittest.TestCase):
             "МЕНЕДЖЕР", (folder / "transcript.txt").read_text(encoding="utf-8")
         )
 
-    def test_unknown_roles_block_llm_but_keep_transcript(self):
+    def test_unknown_roles_call_llm_and_keep_warning(self):
         folder = self.visit()
-        analyze = Mock()
+        analyze = Mock(return_value={"result": {"status": "needs_review"}})
         process_visit(
             folder, self.config, stt_call=lambda *_: result(), analyze=analyze
         )
-        analyze.assert_not_called()
+        analyze.assert_called_once()
         self.assertTrue((folder / "transcript.txt").exists())
         self.assertIn("uncertain_roles", read_json(folder / "job.json")["flags"])
 

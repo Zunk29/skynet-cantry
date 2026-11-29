@@ -609,6 +609,30 @@ def calculate_commercial(
     ]
     return CommercialResult(
         sales=dto.Sales(
+            submitted_dialogues=count_metric(
+                sum(d.outcome == dto.Outcome.APPLICATION_CREATED for d in dialogues),
+                inputs.dialogue_source,
+            ),
+            declined_dialogues=count_metric(
+                sum(d.outcome == dto.Outcome.APPLICATION_DECLINED for d in dialogues),
+                inputs.dialogue_source,
+            ),
+            termination_dialogues=count_metric(
+                sum(d.outcome == dto.Outcome.CONTRACT_TERMINATION for d in dialogues),
+                inputs.dialogue_source,
+            ),
+            submission_conversion=conversion(
+                sum(d.outcome == dto.Outcome.APPLICATION_CREATED for d in dialogues),
+                sum(
+                    d.outcome
+                    in {
+                        dto.Outcome.APPLICATION_CREATED,
+                        dto.Outcome.APPLICATION_DECLINED,
+                    }
+                    for d in dialogues
+                ),
+                inputs.dialogue_source,
+            ),
             new_visits=count_metric(len(new_visits), base),
             applications=count_metric(len(apps), app_source),
             connected=count_metric(len(connected), connected_source),

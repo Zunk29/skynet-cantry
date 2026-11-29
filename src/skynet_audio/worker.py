@@ -56,6 +56,21 @@ def quality_flags(capture, result, identities, config):
 def process_visit(folder, config, *, stt_call=transcribe, analyze=analyze_txt):
     folder = Path(folder)
     capture = read_json(folder / "capture.json")
+    from .database import persist_visit, visit_binding
+
+    binding = visit_binding(config, capture)
+    if binding and "payload" in binding:
+        write_json(folder / "analysis.json", binding["payload"])
+        write_json(
+            folder / "job.json",
+            {
+                "status": "needs_review"
+                if binding["payload"]["result"]["status"] == "needs_review"
+                else "done",
+                "updated_at": utc_now(),
+            },
+        )
+        return
     transcript_path = folder / "transcript.json"
     if transcript_path.is_file():
         result = Transcription.model_validate(read_json(transcript_path)["stt"])
@@ -84,7 +99,28 @@ def process_visit(folder, config, *, stt_call=transcribe, analyze=analyze_txt):
             "quality_flags": flags,
         },
     )
-    if flags:
+    if set(flags) - {"speaker_count_or_assignment", "uncertain_roles"}:
+        if binding is not None:
+            from skynet_llm.signal.import_sources import ParsedSegment
+            from skynet_llm.signal.real_adapters import quarantined_analysis
+
+            segment = ParsedSegment(
+                source_id=capture["visit_id"],
+                segment_key="single",
+                source_message_id=binding["source_message_id"],
+                occurred_at=binding["occurred_at"],
+                transcript=text,
+                normalized_transcript=parse_consultation(text),
+            )
+            projection = quarantined_analysis(
+                segment,
+                visit_id=capture["visit_id"],
+                shift_id=str(binding["work_session_id"]),
+                reason=", ".join(flags),
+            )
+            payload = projection.full_report.model_dump(mode="json")
+            persist_visit(binding, payload, text)
+            write_json(folder / "analysis.json", payload)
         write_json(folder / "job.json", {"status": "needs_review", "flags": flags})
         return
     analysis_path = folder / "analysis.json"
@@ -94,17 +130,24 @@ def process_visit(folder, config, *, stt_call=transcribe, analyze=analyze_txt):
         payload = analyze(
             folder / "transcript.txt",
             visit_id=capture["visit_id"],
-            shift_id=capture.get("shift_id"),
+            shift_id=str(binding["work_session_id"])
+            if binding
+            else capture.get("shift_id"),
             source_coverage="unknown",
         )
+        if flags:
+            payload.setdefault("audit", {})["audio_quality_flags"] = flags
         write_json(analysis_path, payload)
+    persist_visit(binding, payload, text)
     # Existing LLM transport may return a reviewable envelope instead of raising.
     status = (
         "needs_review"
         if payload.get("result", {}).get("status") == "needs_review"
         else "done"
     )
-    write_json(folder / "job.json", {"status": status, "updated_at": utc_now()})
+    write_json(
+        folder / "job.json", {"status": status, "flags": flags, "updated_at": utc_now()}
+    )
 
 
 def run_once(config, *, stt_call=transcribe, analyze=analyze_txt):

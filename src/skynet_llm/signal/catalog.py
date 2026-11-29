@@ -442,7 +442,9 @@ class DemoSessionService:
             next_cursor=None,
         )
 
-    def create(self, account_id: str) -> tuple[str, dto.Me]:
+    def create(
+        self, account_id: str, password: str | None = None
+    ) -> tuple[str, dto.Me]:
         with self.repository.lock:
             account = self._accounts.get(account_id)
             if account is None:

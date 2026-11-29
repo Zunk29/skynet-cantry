@@ -418,6 +418,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runtime/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Context */
+        get: operations["getRuntimeContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["startRuntimeSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/sessions/{session_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close */
+        post: operations["closeRuntimeSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -619,6 +687,11 @@ export interface components {
         DemoSessionRequest: {
             /** Accountid */
             accountId: string;
+            /**
+             * Password
+             * @default null
+             */
+            password: string | null;
         };
         /** DialogueList */
         DialogueList: {
@@ -683,6 +756,10 @@ export interface components {
             checklist: components["schemas"]["Checklist"] | null;
             /** Findings */
             findings: components["schemas"]["Finding"][];
+            /** @default null */
+            clientFeedback: components["schemas"]["Feedback"] | null;
+            /** Recommendations */
+            recommendations?: components["schemas"]["Recommendation"][];
         };
         /** Dispatch */
         Dispatch: {
@@ -741,6 +818,15 @@ export interface components {
             total: components["schemas"]["Metric"];
             /** Rows */
             rows: components["schemas"]["TopicRow"][];
+        };
+        /** Feedback */
+        Feedback: {
+            /** Questionids */
+            questionIds: string[];
+            /** Answerids */
+            answerIds: string[];
+            /** Answerquote */
+            answerQuote: string | null;
         };
         /** Finding */
         Finding: {
@@ -840,6 +926,20 @@ export interface components {
          * @enum {string}
          */
         ImportStatus: "queued" | "processing" | "completed" | "partial" | "failed";
+        ImportUpload: {
+            /**
+             * @default text
+             * @enum {string}
+             */
+            archiveMode: "text" | "audio";
+            workSessionId: string;
+            /**
+             * Format: binary
+             * @description UTF-8 TXT/JSON replies or teaching WAV/MP3.
+             */
+            file: string;
+            sourceOccurredAt?: string | null;
+        };
         /** Location */
         Location: {
             /** Id */
@@ -855,6 +955,11 @@ export interface components {
             items: components["schemas"]["Location"][];
             /** Nextcursor */
             nextCursor: string | null;
+        };
+        /** LogoutResult */
+        LogoutResult: {
+            /** Ok */
+            ok: boolean;
         };
         /** LossEvidence */
         LossEvidence: {
@@ -880,6 +985,11 @@ export interface components {
             /** Reasoncode */
             reasonCode: string | null;
         };
+        /**
+         * LossKind
+         * @enum {string}
+         */
+        LossKind: "without_application" | "disconnected";
         /** LossRow */
         LossRow: {
             /** Reasoncode */
@@ -896,11 +1006,6 @@ export interface components {
             /** Rows */
             rows: components["schemas"]["LossRow"][];
         };
-        /**
-         * LossKind
-         * @enum {string}
-         */
-        LossKind: "without_application" | "disconnected";
         /** Manager */
         Manager: {
             /** Id */
@@ -945,9 +1050,9 @@ export interface components {
             /**
              * Source
              * @default demo
-             * @constant
+             * @enum {string}
              */
-            source: "demo";
+            source: "demo" | "production";
         };
         /** Metric */
         Metric: {
@@ -969,6 +1074,34 @@ export interface components {
              * @default null
              */
             denominator: number | null;
+        };
+        /** MicrophoneStatus */
+        MicrophoneStatus: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "offline" | "idle" | "starting" | "waiting" | "recording" | "closing" | "error";
+            /**
+             * Sessionid
+             * @default null
+             */
+            sessionId: string | null;
+            /**
+             * Error
+             * @default null
+             */
+            error: string | null;
+            /**
+             * Lastvisitid
+             * @default null
+             */
+            lastVisitId: string | null;
+            /**
+             * Processingstate
+             * @default null
+             */
+            processingState: string | null;
         };
         /** MissedCriterion */
         MissedCriterion: {
@@ -1018,9 +1151,9 @@ export interface components {
             asOf: string;
             /**
              * Source
-             * @constant
+             * @enum {string}
              */
-            source: "demo";
+            source: "demo" | "production";
             sales: components["schemas"]["Sales"];
             losses: components["schemas"]["Losses"];
             existingClientTopics: components["schemas"]["ExistingClientTopics"];
@@ -1094,6 +1227,13 @@ export interface components {
          * @enum {string}
          */
         ReasonSource: "analysis" | "crm" | "billing" | "source" | "unknown";
+        /** Recommendation */
+        Recommendation: {
+            /** Text */
+            text: string;
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+        };
         /** Reply */
         Reply: {
             /** Id */
@@ -1122,6 +1262,53 @@ export interface components {
          * @enum {string}
          */
         Role: "manager" | "supervisor";
+        /** RuntimeContext */
+        RuntimeContext: {
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "production";
+            /** Managers */
+            managers: components["schemas"]["Manager"][];
+            /** Locations */
+            locations: components["schemas"]["Location"][];
+            /** Sessions */
+            sessions: components["schemas"]["RuntimeSession"][];
+            /** @default null */
+            microphone: components["schemas"]["MicrophoneStatus"] | null;
+        };
+        /** RuntimeSession */
+        RuntimeSession: {
+            /** Id */
+            id: string;
+            /** Managerid */
+            managerId: string;
+            /** Locationid */
+            locationId: string;
+            /**
+             * Startedat
+             * Format: date-time
+             */
+            startedAt: string;
+            /** Endedat */
+            endedAt: string | null;
+        };
+        /** RuntimeSessionResult */
+        RuntimeSessionResult: {
+            /** Id */
+            id: string;
+            /**
+             * Existing
+             * @default null
+             */
+            existing: boolean | null;
+            /**
+             * Closed
+             * @default null
+             */
+            closed: boolean | null;
+        };
         /** Sales */
         Sales: {
             newVisits: components["schemas"]["Metric"];
@@ -1130,6 +1317,14 @@ export interface components {
             visitToApplication: components["schemas"]["ConversionMetric"];
             applicationToConnection: components["schemas"]["ConversionMetric"];
             coverage: components["schemas"]["SalesCoverage"];
+            /** @default null */
+            submittedDialogues: components["schemas"]["Metric"] | null;
+            /** @default null */
+            declinedDialogues: components["schemas"]["Metric"] | null;
+            /** @default null */
+            terminationDialogues: components["schemas"]["Metric"] | null;
+            /** @default null */
+            submissionConversion: components["schemas"]["ConversionMetric"] | null;
         };
         /** SalesCoverage */
         SalesCoverage: {
@@ -1163,6 +1358,28 @@ export interface components {
          * @enum {string}
          */
         SourceCoverage: "complete" | "excerpt" | "unknown";
+        /** StartSession */
+        StartSession: {
+            /**
+             * Managerid
+             * @default null
+             */
+            managerId: string | null;
+            /** Managername */
+            managerName: string;
+            /** Settlement */
+            settlement: string;
+            /**
+             * District
+             * @default null
+             */
+            district: string | null;
+            /**
+             * Mobileofficeid
+             * @default office-1
+             */
+            mobileOfficeId: string;
+        };
         /**
          * StoredAnalysisStatus
          * @enum {string}
@@ -1255,9 +1472,9 @@ export interface components {
             asOf: string;
             /**
              * Source
-             * @constant
+             * @enum {string}
              */
-            source: "demo";
+            source: "demo" | "production";
             sales: components["schemas"]["Sales"];
             losses: components["schemas"]["Losses"];
             existingClientTopics: components["schemas"]["ExistingClientTopics"];
@@ -1377,15 +1594,6 @@ export interface components {
             dispatchId: string | null;
             /** Teamid */
             teamId: string | null;
-        };
-        ImportUpload: {
-            workSessionId: string;
-            /**
-             * Format: binary
-             * @description UTF-8 TXT/JSON replies or teaching WAV/MP3.
-             */
-            file: string;
-            sourceOccurredAt?: string | null;
         };
     };
     responses: {
@@ -2282,6 +2490,112 @@ export interface operations {
             403: components["responses"]["403"];
             404: components["responses"]["404"];
             409: components["responses"]["409"];
+            500: components["responses"]["500"];
+        };
+    };
+    getRuntimeContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeContext"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            422: components["responses"]["422"];
+            500: components["responses"]["500"];
+        };
+    };
+    startRuntimeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartSession"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeSessionResult"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            422: components["responses"]["422"];
+            500: components["responses"]["500"];
+        };
+    };
+    closeRuntimeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeSessionResult"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            422: components["responses"]["422"];
+            500: components["responses"]["500"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutResult"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            422: components["responses"]["422"];
             500: components["responses"]["500"];
         };
     };

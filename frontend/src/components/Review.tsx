@@ -52,6 +52,10 @@ export function ReviewBody({ review }: { review: DTO<'DialogueReview'> }) {
       {review.findings.map((finding, index) => <Finding key={index} value={finding} />)}
       {!review.findings.length && <Notice>{review.analysisStatus === 'completed' ? 'Замечаний в разборе нет' : 'Пригодный разбор пока не получен'}</Notice>}
     </Card>
+    {review.clientFeedback && <Card title="Обратная связь клиента"><p>{review.clientFeedback.answerQuote ?? 'Вопрос задан, ответ клиента не зафиксирован'}</p>
+      {review.clientFeedback.answerIds.map(id => { const reply = review.replies.find(r => r.id === id); return reply ? <Evidence key={id} value={{ replyId: id, role: reply.role, text: reply.text }} /> : null; })}
+    </Card>}
+    {!!review.recommendations?.length && <Card title="Рекомендации после диалога">{review.recommendations.map((item, i) => <article className="finding" key={i}><p className="action">{item.text}</p>{item.evidence.map(e => <Evidence key={e.replyId} value={e} />)}</article>)}</Card>}
     {review.checklist && <Card title="Методичка в этом диалоге"><p className="muted">Версия {review.checklist.rubricVersion} · {review.checklist.sourceCoverage === 'complete' ? 'Полная запись' : 'Ограниченный охват записи'}</p>
       {review.checklist.items.map(item => <div className="finding" key={item.id}><b>{item.label}</b><p>{item.status === 'partial' ? 'Частично выполнено' : label(item.status)}</p>{item.evidence.map(e => <Evidence key={e.replyId} value={e} />)}</div>)}</Card>}
   </>;

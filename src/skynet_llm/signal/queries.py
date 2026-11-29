@@ -323,4 +323,28 @@ class DialogueQueries:
                 replies=list(record.replies),
                 checklist=checklist,
                 findings=findings,
+                client_feedback=(
+                    dto.Feedback.model_validate(analysis.client_feedback.model_dump())
+                    if analysis and analysis.client_feedback
+                    else None
+                ),
+                recommendations=(
+                    [
+                        dto.Recommendation(
+                            text=analysis.report.result.review.recommendation.text,
+                            evidence=[
+                                dto.Evidence(
+                                    reply_id=ref,
+                                    role=replies[ref].role,
+                                    text=replies[ref].text,
+                                )
+                                for ref in analysis.report.result.review.recommendation.evidence_ids
+                            ],
+                        )
+                    ]
+                    if analysis
+                    and analysis.report.result.review
+                    and analysis.report.result.review.recommendation
+                    else []
+                ),
             )

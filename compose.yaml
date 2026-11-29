@@ -49,6 +49,29 @@ services:
       db-init:
         condition: service_completed_successfully
 
+  api:
+    <<: *app
+    command: [python, -m, skynet_llm.signal.production]
+    ports:
+      - '127.0.0.1:8787:8787'
+    environment:
+      DATABASE_URL: postgresql+psycopg://skynet:${POSTGRES_PASSWORD:?Run scripts/start_docker.ps1 first}@db:5432/skynet
+      SIGNAL_HOST: 0.0.0.0
+      SIGNAL_MICROPHONE_CONTROL: '1'
+      AUDIO_DATA_DIR: /app/.local/audio
+      STT_URL: http://stt:9000
+      SKYNET_DOCKER_INTERNAL: '1'
+    volumes:
+      - ./.local:/app/.local
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=5)"]
+      interval: 15s
+      timeout: 7s
+      retries: 3
+
   stt:
     image: skynet-stt:local
     build:

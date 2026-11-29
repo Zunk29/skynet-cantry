@@ -134,14 +134,14 @@ describe('quality and business semantics', () => {
   });
   it('renders null quality as dash, actual criterion label and business null as no data', () => {
     render(<><Quality value={work.quality} /><Metric metric={checked('Metric', { value: null, coverage: 'unavailable' })} title="Подключения" /></>);
-    expect(screen.getByText('—')).toBeVisible();
-    expect(screen.getByText('Нет данных')).toBeVisible();
+    expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.getByText('Ожидаем поступления данных')).toBeVisible();
   });
   it('displays partial conversions without inventing ratios', () => {
     const sales = fixture('Sales', 'sales-partial');
     render(<Metric metric={sales.visitToApplication} title="Конверсия" conversion />);
-    expect(screen.getByText('Нет данных')).toBeVisible();
-    expect(screen.getByText(/Частичный охват/)).toBeVisible();
+    expect(screen.getByText('—')).toBeVisible();
+    expect(screen.getByText(/По доступным обращениям/)).toBeVisible();
   });
   it('keeps loss columns separate and displays full focus sources', () => {
     render(router(<Overview value={focusedOverview} evidenceScope={{ kind: 'locations', id: '23' }} />));

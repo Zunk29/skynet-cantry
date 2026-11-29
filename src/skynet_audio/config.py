@@ -16,6 +16,7 @@ class AudioConfig(BaseModel):
     vosk_model: str = ".local/models/vosk-model-small-ru-0.22"
     device: int | str | None = None
     shift_id: str | None = None
+    manager_external_id: str = Field(default="manager-001", min_length=1)
     start_phrases: list[str] = Field(
         default_factory=lambda: ["добрый день", "добрый вечер", "доброе утро"],
         min_length=1,
@@ -25,12 +26,13 @@ class AudioConfig(BaseModel):
     )
     pre_roll_seconds: Annotated[Positive, Field(le=60)] = 5.0
     closing_silence_seconds: Positive = 3.0
+    farewell_tail_seconds: Annotated[Positive, Field(le=30)] = 5.0
     silence_timeout_seconds: Positive = 90.0
     max_duration_seconds: Annotated[Positive, Field(le=1800)] = 1800.0
     vad_mode: Annotated[int, Field(ge=0, le=3)] = 2
     stt_url: str = "http://127.0.0.1:9000"
     stt_timeout_seconds: Positive = 1800.0
-    speaker_threshold: Annotated[float, Field(gt=0, lt=1)] = 0.75
+    speaker_threshold: Annotated[float, Field(gt=0, lt=1)] = 0.55
     speaker_margin: Annotated[float, Field(gt=0, lt=1)] = 0.10
     min_identity_speech_seconds: Positive = 5.0
     retry_seconds: Positive = 60.0

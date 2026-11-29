@@ -34,6 +34,7 @@ class ReportsService:
         analysis_state: AnalysisState | None = None,
         confirmed_rubrics: frozenset[str] = frozenset({"consultation-4"}),
         criterion_mapping: tuple[metrics.CriterionMapping, ...] = (),
+        source: str = "demo",
     ) -> None:
         self.repo, self.catalog, self.policy, self.clock = repo, catalog, policy, clock
         self.sources = sources
@@ -42,6 +43,7 @@ class ReportsService:
         self.analysis_state = analysis_state
         self.confirmed_rubrics = confirmed_rubrics
         self.criterion_mapping = criterion_mapping
+        self.source = source
 
     def inputs_for(
         self,
@@ -227,7 +229,7 @@ class ReportsService:
         """Trusted summary adapter: supplied detached snapshot, all sessions rechecked."""
         return build_overview(
             scope, period, as_of, self.inputs_for(account, snap, sessions)
-        )
+        ).model_copy(update={"source": self.source})
 
     def _period(
         self, query: dto.DateRangeQuery, sessions: Sequence[WorkSessionRecord]

@@ -28,6 +28,7 @@ from .catalog import AccessPolicy, Account
 from .clock import aware_utc, day_bounds, work_date
 from .domain import (
     AnalysisFindingRecord,
+    ClientFeedback,
     DialogueAnalysisRecord,
     DialogueRecord,
     GuidelineSnapshot,
@@ -561,7 +562,13 @@ class ImportService:
                     status=projection.status,
                     checklist_completed_count=projection.checklist_completed_count,
                     report=projection.full_report,
-                    client_feedback=None,
+                    client_feedback=(
+                        ClientFeedback.model_validate(
+                            projection.client_feedback.model_dump()
+                        )
+                        if projection.client_feedback
+                        else None
+                    ),
                     model_name=projection.metadata.model_id,
                     prompt_version=projection.metadata.prompt_version,
                     guideline_snapshot=GuidelineSnapshot.model_validate(

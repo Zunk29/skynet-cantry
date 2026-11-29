@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { api, type DTO } from '../api/client';
+import { Workplace } from './Workplace';
 import { useResource } from '../api/hooks';
 import { Card, dateLabel, dialogueNumber, instantLabel, LoadState, Notice, Quality } from '../components/ui';
 import { DialogueLink, Finding } from '../components/Review';
@@ -45,7 +47,12 @@ export function LatestError({ latest }: { latest: DTO<'DialogueListItem'> | null
     {findings.map((finding, i) => <details key={i}><summary>{feedbackTopics[finding.title] ?? finding.title}</summary><Finding value={finding} /></details>)}<DialogueLink id={id}>Открыть последний диалог</DialogueLink></Card>;
 }
 export function Manager({ me }: { me: DTO<'Me'> }) {
-  const work = useResource('my-work', signal => api.get('/me/work', { signal }));
+  const work = useResource('my-work', signal => api.get('/me/work', { signal }), true);
+  useEffect(() => {
+    if (me.source !== 'production') return;
+    const timer = window.setInterval(() => { if (!document.hidden) work.retry(); }, 10000);
+    return () => window.clearInterval(timer);
+  }, [me.source]);
   return <div className="manager-content">
       <section className="manager-heading">
         <div className="manager-person"><span className="manager-avatar" aria-hidden="true">{me.name.trim().slice(0, 1)}</span><div><h1>Моя смена</h1><p className="manager-name">{me.name}</p>
@@ -58,9 +65,9 @@ export function Manager({ me }: { me: DTO<'Me'> }) {
       </section>
       <LoadState resource={work}>{data => <>
         <div className="manager-dashboard">
-          <div className="stack manager-feedback"><LatestError latest={data.latestDialogue} /><section className="manager-summary" aria-label="Итоги рабочего дня"><WorkSummary work={data} /></section></div>
+          <div className="stack manager-feedback">{me.source === 'production' && <Workplace me={me} changed={work.retry} />}<LatestError latest={data.latestDialogue} /><section className="manager-summary" aria-label="Итоги рабочего дня"><WorkSummary work={data} /></section></div>
           <div className="stack manager-results"><div className="manager-quality"><Quality value={data.quality} /></div>
-            <div className="manager-dialogues">{data.workSession ? <Dialogues sessionId={data.workSession.id} own /> : <Card title="Диалоги для разбора"><Notice>Диалоги появятся после начала работы</Notice></Card>}</div>
+            <div className="manager-dialogues">{data.workSession ? <Dialogues key={`${data.latestDialogue?.id}:${data.latestDialogue?.analysisStatus}`} sessionId={data.workSession.id} own /> : <Card title="Диалоги для разбора"><Notice>Диалоги появятся после начала работы</Notice></Card>}</div>
           </div>
         </div>
       </>}</LoadState>

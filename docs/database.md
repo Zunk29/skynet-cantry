@@ -1,6 +1,6 @@
 # Строгое описание БД SkyNet: SQLAlchemy / PostgreSQL
 
-Источник схемы — `src/skynet_llm/db.py`. Одна БД, восемь таблиц. Документ сформирован из ORM, включая комментарии каждого столбца. Перегенерация: `python scripts/export_database_schema.py`.
+Источник схемы — `src/skynet_llm/db.py` и `src/skynet_llm/signal/sql_repository.py`. Одна БД, восемь бизнес-таблиц и служебная `signal_state`. Документ сформирован из ORM, включая комментарии каждого столбца. Перегенерация: `python scripts/export_database_schema.py`.
 
 [Правила записи и вложенные JSON-значения](database-integration.md) · [SQL-схема](../database/schema.sql) · [JSON Schema отчёта](../database/analysis.schema.json)
 
@@ -32,6 +32,15 @@ NULL означает неизвестное/отсутствующее знач
 Ограничения:
 - UNIQUE (`external_id`)
 - CHECK `trim(name) <> ''`
+
+## signal_state
+
+| Столбец | Тип PostgreSQL | NULL | По умолчанию | Ключ | Назначение и допустимые значения |
+|---|---|---|---|---|---|
+| key | VARCHAR | нет | генерируется БД | PK | Runtime namespace/key. |
+| payload | JSONB | нет | нет |  | Runtime sessions, import checkpoints and repository metadata. |
+
+Ограничения:
 
 ## summaries
 

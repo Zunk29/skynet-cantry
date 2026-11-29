@@ -8,6 +8,7 @@ from sqlalchemy.schema import CreateIndex, CreateTable
 
 from skynet_llm.db import Base
 from skynet_llm.presentation import TxtAnalysis
+from skynet_llm.signal.sql_repository import SignalState  # noqa: F401 - register runtime table
 
 
 def main():
@@ -15,7 +16,7 @@ def main():
     lines = [
         "# Строгое описание БД SkyNet: SQLAlchemy / PostgreSQL",
         "",
-        "Источник схемы — `src/skynet_llm/db.py`. Одна БД, восемь таблиц. Документ сформирован из ORM, включая комментарии каждого столбца. Перегенерация: `python scripts/export_database_schema.py`.",
+        "Источник схемы — `src/skynet_llm/db.py` и `src/skynet_llm/signal/sql_repository.py`. Одна БД, восемь бизнес-таблиц и служебная `signal_state`. Документ сформирован из ORM, включая комментарии каждого столбца. Перегенерация: `python scripts/export_database_schema.py`.",
         "",
         "[Правила записи и вложенные JSON-значения](database-integration.md) · [SQL-схема](../database/schema.sql) · [JSON Schema отчёта](../database/analysis.schema.json)",
         "",
@@ -89,7 +90,9 @@ def main():
         + "\n",
         encoding="utf-8",
     )
-    print("Exported 8 tables, column dictionary and JSON schema.")
+    print(
+        f"Exported {len(Base.metadata.tables)} tables, column dictionary and JSON schema."
+    )
 
 
 if __name__ == "__main__":

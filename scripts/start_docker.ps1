@@ -29,9 +29,19 @@ if (-not (Test-Path -LiteralPath .docker.env)) {
     [IO.File]::WriteAllText((Join-Path (Get-Location) '.docker.env'), "POSTGRES_PASSWORD=$password`n", [Text.UTF8Encoding]::new($false))
 }
 New-Item -ItemType Directory -Force -Path .local | Out-Null
+foreach ($setting in @('SIGNAL_ADMIN_PASSWORD', 'SIGNAL_MANAGER_PASSWORD')) {
+    if (-not (Select-String -LiteralPath .env -Pattern "^$setting=.+" -Quiet)) {
+        $secretBytes = New-Object byte[] 24
+        $secretGenerator = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $secretGenerator.GetBytes($secretBytes) } finally { $secretGenerator.Dispose() }
+        $newSecret = -join ($secretBytes | ForEach-Object { $_.ToString('x2') })
+        [IO.File]::AppendAllText((Join-Path (Get-Location) '.env'), "`n$setting=$newSecret`n", [Text.UTF8Encoding]::new($false))
+    }
+}
 docker compose --env-file .docker.env config --quiet
 if ($LASTEXITCODE -ne 0) { throw 'Invalid Compose configuration.' }
-$services = if ($AppOnly) { @('db', 'db-init', 'viewer') } else { @('db', 'db-init', 'viewer', 'stt', 'worker') }
+$services = if ($AppOnly) { @('db', 'db-init', 'viewer', 'api') } else { @('db', 'db-init', 'viewer', 'api', 'stt', 'worker') }
 docker compose --env-file .docker.env up --build --detach @services
 if ($LASTEXITCODE -ne 0) { throw 'Deployment failed. Read docker compose logs.' }
 docker compose --env-file .docker.env ps
+if (-not $AppOnly) { & (Join-Path $PSScriptRoot 'start_microphone.ps1') }

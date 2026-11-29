@@ -83,7 +83,7 @@ def _keyboard(commands):
             return
 
 
-def listen(config, stop):
+def listen(config, stop, *, on_state=None, console=True):
     import sounddevice as sd
 
     sd.check_input_settings(
@@ -107,7 +107,8 @@ def listen(config, stop):
         recovered = recover_recordings(Path(config.data_dir))
         if recovered:
             print(f"Восстановлено записей после обрыва: {recovered}")
-        threading.Thread(target=_keyboard, args=(commands,), daemon=True).start()
+        if console:
+            threading.Thread(target=_keyboard, args=(commands,), daemon=True).start()
         print(
             "Ожидание приветствия. s + Enter: начать; e: закончить; q: выход.",
             flush=True,
@@ -121,6 +122,8 @@ def listen(config, stop):
                 dtype="int16",
                 callback=callback,
             ) as stream:
+                if on_state:
+                    on_state("waiting")
                 last_frame_at = time.monotonic()
                 while not stop.is_set():
                     if gap.is_set():
@@ -152,6 +155,8 @@ def listen(config, stop):
                     last_frame_at = time.monotonic()
                     previous = len(recorder.completed)
                     recorder.feed(pcm, **detector.feed(pcm))
+                    if on_state:
+                        on_state(recorder.state)
                     if len(recorder.completed) != previous:
                         detector.reset()
         finally:

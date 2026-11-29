@@ -23,6 +23,14 @@ CREATE TABLE managers (
 
 ;
 
+CREATE TABLE signal_state (
+	key VARCHAR NOT NULL,
+	payload JSONB NOT NULL,
+	PRIMARY KEY (key)
+)
+
+;
+
 CREATE TABLE summaries (
 	id BIGSERIAL NOT NULL,
 	type VARCHAR NOT NULL,

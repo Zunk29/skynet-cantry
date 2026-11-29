@@ -9,5 +9,11 @@
 !scripts/download_vosk.py
 !examples/
 !examples/**
+!frontend/
+!frontend/**
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
 **/__pycache__/
 **/*.pyc

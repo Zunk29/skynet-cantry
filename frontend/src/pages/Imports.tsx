@@ -90,7 +90,7 @@ function ImportContent({ id }: { id: string }) {
     const result = await closeAction.run(signal => api.post('/work-sessions/{id}/close', { path: { id }, signal }));
     if (result) setClosedSession(result);
   };
-  return <><div className="heading"><p className="eyebrow">Рабочий процесс</p><h1>Разбор материалов</h1><p>Учебные TXT, JSON, WAV и MP3. Произвольная запись требует настроенной транскрибации.</p></div>
+  return <><div className="heading"><p className="eyebrow">Рабочий процесс</p><h1>Разбор материалов</h1><p>TXT и JSON с репликами, записи WAV и MP3. Результат разбора появится в этой сессии.</p></div>
     <SessionSelector selected={id} />
     {sessions.loading && <Notice>Проверяем доступ к сессии {id}…</Notice>}
     {sessions.error && <ErrorNotice error={sessions.error} retry={sessions.retry} />}
@@ -112,6 +112,7 @@ function Upload({ session, onCompleted }: { session: DTO<'WorkSessionListItem'>;
   const [params, setParams] = useSearchParams();
   const importId = params.get('importId');
   const [file, setFile] = useState<File | null>(null);
+  const [archiveMode, setArchiveMode] = useState('text');
   const [occurredAt, setOccurredAt] = useState('');
   const [inputVersion, setInputVersion] = useState(0);
   const key = useRef<string | null>(null);
@@ -143,6 +144,7 @@ function Upload({ session, onCompleted }: { session: DTO<'WorkSessionListItem'>;
     key.current ??= crypto.randomUUID();
     const body = new FormData();
     body.set('workSessionId', session.id); body.set('file', file);
+    body.set('archiveMode', archiveMode);
     if (occurredAt) body.set('sourceOccurredAt', occurredAt);
     const result = await action.run(signal => api.post('/imports', { body, headers: { 'Idempotency-Key': key.current! }, signal }));
     if (result) accept(result);
@@ -170,7 +172,8 @@ function Upload({ session, onCompleted }: { session: DTO<'WorkSessionListItem'>;
     {resumed.error && <ErrorNotice error={resumed.error} retry={resumed.retry} />}
     {resumed.data && resumed.data.workSessionId !== session.id && <Notice>Задание относится к другой сессии и не показано. Выберите материал текущей сессии.</Notice>}
     {session.endedAt && <Notice>Сессия закрыта: новые загрузки запрещены. Повтор уже принятого неизменённого запроса сохраняет исходный ключ.</Notice>}
-    <label>Учебный файл<input type="file" accept=".txt,.json,.wav,.mp3" disabled={!!session.endedAt || action.loading} onChange={e => { changeInput(); setFile(e.target.files?.[0] ?? null); }} /></label>
+    <label>Файл диалога<input type="file" accept=".txt,.json,.wav,.mp3,.zip" disabled={!!session.endedAt || action.loading} onChange={e => { changeInput(); setFile(e.target.files?.[0] ?? null); }} /></label>
+    {file?.name.toLowerCase().endsWith('.zip') && <label>Содержимое архива<select value={archiveMode} disabled={action.loading} onChange={e => { changeInput(); setArchiveMode(e.target.value); }}><option value="text">TXT с ролями — проверка LLM</option><option value="audio">WAV/MP3 — распознавание и LLM</option></select><small>До 50 диалогов, 64 МБ ZIP / 256 МБ распакованных данных. Манифест с ожидаемыми ответами игнорируется. Аудио обрабатывается дольше.</small></label>}
     <label>Время визита, если его нет в файле<input type="text" placeholder="2026-11-29T10:30:00+03:00" value={occurredAt} disabled={!!session.endedAt || action.loading} onChange={e => { changeInput(); setOccurredAt(e.target.value); }} /></label>
     <small>ISO 8601 со смещением. Для нескольких визитов время указывается по каждому сегменту в файле. Дату проверяет сервер.</small>
     <button onClick={upload} disabled={!file || action.loading || (!!session.endedAt && !key.current)}>{action.loading ? 'Отправляем…' : action.error && lastOperation.current === 'upload' ? 'Повторить загрузку' : 'Загрузить и разобрать'}</button>

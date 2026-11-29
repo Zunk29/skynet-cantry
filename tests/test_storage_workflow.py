@@ -348,7 +348,19 @@ class StorageTests(unittest.TestCase):
             session.flush()
 
     def test_postgres_ddl_compiles_and_foreign_keys_have_no_cascade(self):
-        self.assertEqual(len(Base.metadata.tables), 8)
+        self.assertEqual(
+            set(Base.metadata.tables) - {"signal_state"},
+            {
+                "managers",
+                "locations",
+                "work_sessions",
+                "dialogues",
+                "dialogue_analyses",
+                "analysis_findings",
+                "summaries",
+                "summary_sources",
+            },
+        )
         for table in Base.metadata.sorted_tables:
             str(CreateTable(table).compile(dialect=postgresql.dialect()))
             self.assertTrue(all(c.comment for c in table.columns))

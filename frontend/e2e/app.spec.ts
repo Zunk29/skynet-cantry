@@ -96,8 +96,8 @@ test('M07 team, scoped employee summary and explicit session selection (mock HTT
 test('M07 import idempotent retry, job polling/retry, close and explicit finalize (mock HTTP)', async ({ page }, info) => {
   const http = await mockHttp(page);
   await page.goto('/supervisor/sessions/402/import');
-  await expect(page.getByLabel('Учебный файл')).toBeEnabled();
-  await page.getByLabel('Учебный файл').setInputFiles({ name: 'visits.txt', mimeType: 'text/plain', buffer: Buffer.from('Учебный материал') });
+  await expect(page.getByLabel('Файл диалога')).toBeEnabled();
+  await page.getByLabel('Файл диалога').setInputFiles({ name: 'visits.txt', mimeType: 'text/plain', buffer: Buffer.from('Учебный материал') });
   await page.getByLabel('Время визита, если его нет в файле').fill('2026-11-29T10:30:00+03:00');
   await page.getByRole('button', { name: 'Загрузить и разобрать' }).click();
   await expect(page.getByText('Приём временно недоступен.')).toBeVisible();
@@ -118,7 +118,7 @@ test('M07 import idempotent retry, job polling/retry, close and explicit finaliz
   await page.getByRole('button', { name: 'Завершить день и подготовить итог' }).click();
   await expect(page.getByText('Есть открытая сессия рабочего дня.')).toBeVisible();
   await page.getByRole('button', { name: 'Закрыть рабочую сессию', exact: true }).click();
-  await expect(page.getByLabel('Учебный файл')).toBeDisabled();
+  await expect(page.getByLabel('Файл диалога')).toBeDisabled();
   await page.getByRole('button', { name: 'Завершить день и подготовить итог' }).click();
   await expect(page.getByRole('heading', { name: /Итог .*Ожидает обработки/ })).toBeVisible();
   await page.getByRole('button', { name: 'Проверить / повторить завершение дня' }).click();
@@ -165,7 +165,7 @@ test('M07 explicit assignment opens session and changed upload input gets a new 
   await expect(page).toHaveURL(/sessions\/402\/import/);
   const open = http.calls.find(c => c.path === '/work-sessions' && c.method === 'POST');
   expect(JSON.parse(open!.body!)).toEqual({ assignmentId: 'assignment-1' });
-  await page.getByLabel('Учебный файл').setInputFiles({ name: 'one.txt', mimeType: 'text/plain', buffer: Buffer.from('Учебный визит') });
+  await page.getByLabel('Файл диалога').setInputFiles({ name: 'one.txt', mimeType: 'text/plain', buffer: Buffer.from('Учебный визит') });
   await page.getByRole('button', { name: 'Загрузить и разобрать' }).click();
   await expect(page.getByText('Приём временно недоступен.')).toBeVisible();
   await page.getByLabel('Время визита, если его нет в файле').fill('2026-11-29T10:35:00+03:00');

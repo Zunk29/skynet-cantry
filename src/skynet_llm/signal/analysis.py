@@ -13,6 +13,7 @@ from typing import Any, Literal, Protocol, cast
 from skynet_llm.agent import DEFAULT_CONFIG, analyze_txt, load_checklist
 from skynet_llm.contracts import (
     ChecklistConfig,
+    ClientFeedback,
     ContractTermination,
     NotSubmitted,
     Submitted,
@@ -64,14 +65,13 @@ class ValidatedAnalysisProjection:
     full_report: TxtAnalysis
     metadata: AnalysisMetadata
     guideline_snapshot: ChecklistConfig
-    checklist_completed_count: int
+    checklist_completed_count: int | None
     status: StoredAnalysisStatus
     checklist: Checklist
     findings: list[Finding]
     category: Category | None
     outcome: Outcome
-    # The core has no explicit client-feedback field. Questions are not feedback.
-    client_feedback: None = None
+    client_feedback: ClientFeedback | None = None
 
     @property
     def report(self) -> dict[str, Any]:
@@ -146,6 +146,30 @@ def _findings(report: TxtAnalysis) -> list[Finding]:
                 evidence=evidence(item.evidence_ids),
             )
         )
+    if card.schema_version == "skynet.visit-result.v5":
+        feedback_ids = (
+            set(card.review.client_feedback.answer_ids)
+            if card.review.client_feedback
+            else set()
+        )
+        findings.extend(
+            Finding(
+                kind=FindingKind.CLIENT_PROBLEM,
+                title=problem.topic,
+                description=problem.description,
+                guideline_item=None,
+                recommendation=None,
+                evidence_basis=(
+                    EvidenceBasis.EXPLICIT_FEEDBACK
+                    if feedback_ids.intersection(problem.visitor_ids)
+                    else EvidenceBasis.EXPLICIT_STATEMENT
+                ),
+                verification_state=VerificationState.REPORTED,
+                evidence=evidence(problem.visitor_ids),
+            )
+            for problem in card.review.client_problems
+        )
+        return findings
     problem = re.compile(
         r"\b(?:не работает|не ловит|пропада[ею]|обрыв|нет (?:интернета|связи)|"
         r"не подход|не устраива|не могу|не оформля|"
@@ -290,9 +314,9 @@ def validate_analysis_projection(
             demo=demo,
         ),
         guideline_snapshot=card.checklist_config,
-        checklist_completed_count=sum(
-            item.status == "met" for item in report.checklist_for_display
-        ),
+        checklist_completed_count=report.checklist_completed_count
+        if card.schema_version == "skynet.visit-result.v5"
+        else sum(item.status == "met" for item in report.checklist_for_display),
         status=(
             StoredAnalysisStatus.NEEDS_REVIEW
             if card.status == "needs_review"
@@ -302,6 +326,9 @@ def validate_analysis_projection(
         findings=_findings(report),
         category=category,
         outcome=outcome,
+        client_feedback=getattr(card.review, "client_feedback", None)
+        if card.review
+        else None,
     )
 
 

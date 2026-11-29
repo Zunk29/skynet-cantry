@@ -228,12 +228,17 @@ export function Overview({ value, evidenceScope, compact = false }: { value: DTO
   return <div className="stack">
     <p className="report-meta">Область: {value.scope.kind === 'location' ? 'населённый пункт' : value.scope.kind === 'team' ? 'команда' : 'сотрудник'} {value.scope.id}{value.scope.dispatchId && ` · выезд ${value.scope.dispatchId}`}<br />
       Период: {instantLabel(value.period.start)} — {instantLabel(value.period.end)} (конец не включён), Москва<br />
-      Срез: {instantLabel(value.asOf)} · <span className="badge">Учебные данные · {value.source}</span></p>
-    <Card title="Воронка новых клиентов"><div className="metrics">
+      Срез: {instantLabel(value.asOf)} · <span className="badge">{value.source === 'production' ? 'Рабочие данные' : 'Учебные данные · demo'}</span></p>
+    {value.sales.submittedDialogues && <Card title="Результаты консультаций"><div className="metrics">
+      <Metric metric={value.sales.submittedDialogues} title="Оформлены заявки" />
+      {value.sales.declinedDialogues && <Metric metric={value.sales.declinedDialogues} title="Отказы от заявки" />}
+      {value.sales.terminationDialogues && <Metric metric={value.sales.terminationDialogues} title="Обращения на расторжение" />}
+    </div>{value.sales.submissionConversion && <Metric metric={value.sales.submissionConversion} title="Оформление среди заявок и отказов" conversion />}<small>По результатам диалогов. Успех — оформленная заявка.</small></Card>}
+    {value.source === 'production' && value.sales.applications.coverage === 'unavailable' ? <Card title="Подключения и оплаты"><p className="muted">На этом этапе оцениваем результат консультации и качество работы менеджера. Подключения и оплаты появятся после интеграции с CRM.</p></Card> : <Card title="Воронка новых клиентов"><div className="metrics">
       <Metric metric={value.sales.newVisits} title="Визиты новых клиентов" /><Metric metric={value.sales.applications} title="Подтверждённые заявки" /><Metric metric={value.sales.connected} title="Подключения" />
     </div><div className="metrics two"><Metric metric={value.sales.visitToApplication} title="Визит → заявка" conversion /><Metric metric={value.sales.applicationToConnection} title="Заявка → подключение" conversion /></div>
       <p className="muted">Охват: неизвестный тип — {value.sales.coverage.unknownClientType}, неизвестный исход — {value.sales.coverage.unknownOutcome}, заявки без привязки — {value.sales.coverage.unattributedApplications}, без внешнего ID — {value.sales.coverage.applicationsWithoutExternalId}.</p>
-    </Card>
+    </Card>}
     <div className={compact ? 'stack' : 'grid'}>
       <Card title="Обращения и потери">
         <div className="tabs" role="group" aria-label="Вид отчёта"><button aria-pressed={tab === 'losses'} onClick={() => setTab('losses')}>Причины потерь</button><button aria-pressed={tab === 'topics'} onClick={() => setTab('topics')}>Темы обращений</button></div>

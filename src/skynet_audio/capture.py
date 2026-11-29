@@ -76,10 +76,7 @@ class Recorder:
         if speech:
             self.last_speech = self.time
         goodbye = phrase_in(text, self.config.end_phrases) if final else None
-        # Mentioning a farewell before another question must not close the visit.
-        if goodbye and tokens(text)[-len(tokens(goodbye)) :] != tokens(goodbye):
-            goodbye = None
-        if goodbye:
+        if goodbye and self.state != "closing":
             self.state = "closing"
             self.closing_at = self.time
             self.closing_speech = 0.0
@@ -87,23 +84,18 @@ class Recorder:
                 "phrase": goodbye,
                 "offset_seconds": self.time - self.capture["stream_start_seconds"],
             }
-        elif self.state == "closing":
-            if speech:
-                self.closing_speech += FRAME_SECONDS
-            # A full recognized utterance after farewell cancels the boundary.
-            if (final and tokens(text)) or self.closing_speech > 8.0:
-                self.state = "recording"
-                self.closing_at = None
         elapsed = (self.samples - self.capture["stream_start_sample"]) / SAMPLE_RATE
         if elapsed >= self.config.max_duration_seconds:
             self.finish("max_duration")
         elif (
             self.state == "closing"
-            and self.time - max(self.last_speech, self.closing_at)
-            >= self.config.closing_silence_seconds
+            and self.time - self.closing_at >= self.config.farewell_tail_seconds
         ):
             self.finish("farewell")
-        elif self.time - self.last_speech >= self.config.silence_timeout_seconds:
+        elif (
+            self.state != "closing"
+            and self.time - self.last_speech >= self.config.silence_timeout_seconds
+        ):
             self.finish("silence_timeout")
 
     def start(self, phrase=None, *, tentative=False):

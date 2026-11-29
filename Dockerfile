@@ -1,4 +1,11 @@
 # syntax=docker/dockerfile:1.7
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.12-slim-bookworm AS app-deps
 
 ENV PYTHONUNBUFFERED=1 \
@@ -32,13 +39,19 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 ENV LD_LIBRARY_PATH=/usr/local/lib/python3.12/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.12/site-packages/nvidia/cudnn/lib:/usr/local/lib/python3.12/site-packages/nvidia/cuda_runtime/lib:/usr/local/lib/python3.12/site-packages/torch/lib
 
 FROM app-deps AS app
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -c "import tomllib,pathlib; p=tomllib.loads(pathlib.Path('/tmp/project/pyproject.toml').read_text()); pathlib.Path('/tmp/signal-requirements.txt').write_text('\n'.join(p['project']['optional-dependencies']['signal']))" \
+    && pip install -r /tmp/signal-requirements.txt
+COPY --from=frontend /ui/dist ./frontend/dist
 COPY src ./src
 COPY scripts/init_database.py scripts/download_vosk.py ./scripts/
 COPY examples ./examples
 COPY audio-config.json pyproject.toml ./
 RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps .
 USER skynet
-EXPOSE 8766
+EXPOSE 8766 8787
 CMD ["skynet-citations", "--host", "0.0.0.0", "--port", "8766"]
 
 FROM stt-deps AS stt

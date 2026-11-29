@@ -122,7 +122,10 @@ class SignalContractTests(unittest.TestCase):
 
     def test_snake_case_construction_and_camel_case_wire(self) -> None:
         value = dto.DemoSessionRequest(account_id="manager-1")
-        self.assertEqual(value.model_dump(by_alias=True), {"accountId": "manager-1"})
+        self.assertEqual(
+            value.model_dump(by_alias=True),
+            {"accountId": "manager-1", "password": None},
+        )
         self.assertEqual(value.account_id, "manager-1")
         self.assertEqual(dto.Me.model_validate(example("me.json")).manager_id, "1")
 

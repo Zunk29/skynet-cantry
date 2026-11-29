@@ -200,6 +200,7 @@ class DemoAccount(DTO):
 
 class DemoSessionRequest(DTO):
     account_id: OpaqueId
+    password: str | None = None
 
 
 class Me(DTO):
@@ -207,7 +208,7 @@ class Me(DTO):
     name: Text
     role: Role
     manager_id: BigIntId | None
-    source: Literal["demo"] = "demo"
+    source: Literal["demo", "production"] = "demo"
 
 
 T = TypeVar("T")
@@ -425,6 +426,10 @@ class Sales(DTO):
     visit_to_application: ConversionMetric
     application_to_connection: ConversionMetric
     coverage: SalesCoverage
+    submitted_dialogues: Metric | None = None
+    declined_dialogues: Metric | None = None
+    termination_dialogues: Metric | None = None
+    submission_conversion: ConversionMetric | None = None
 
 
 class LossRow(DTO):
@@ -582,10 +587,23 @@ class DialogueList(Page[DialogueListItem]):
     pass
 
 
+class Feedback(DTO):
+    question_ids: list[ReplyId]
+    answer_ids: list[ReplyId]
+    answer_quote: Text | None
+
+
+class Recommendation(DTO):
+    text: Text
+    evidence: list[Evidence]
+
+
 class DialogueReview(DialogueListItem):
     replies: list[Reply]
     checklist: Checklist | None
     findings: list[Finding]
+    client_feedback: Feedback | None = None
+    recommendations: list[Recommendation] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def valid_evidence(self) -> Self:
@@ -593,6 +611,15 @@ class DialogueReview(DialogueListItem):
         if len(index) != len(self.replies):
             raise ValueError("reply IDs must be unique within a dialogue")
         groups = [finding.evidence for finding in self.findings]
+        groups.extend(item.evidence for item in self.recommendations)
+        if self.client_feedback:
+            feedback = self.client_feedback
+            if any(
+                ref not in index for ref in feedback.question_ids + feedback.answer_ids
+            ):
+                raise ValueError("Feedback references another dialogue")
+            if any(index[ref].role != ReplyRole.VISITOR for ref in feedback.answer_ids):
+                raise ValueError("Feedback answer must belong to the client")
         if self.checklist:
             ids = [item.id for item in self.checklist.items]
             if len(ids) != len(set(ids)):
@@ -667,7 +694,7 @@ class Overview(DTO):
     scope: Scope
     period: Period
     as_of: AwareDatetime
-    source: Literal["demo"]
+    source: Literal["demo", "production"]
     sales: Sales
     losses: Losses
     existing_client_topics: ExistingClientTopics
@@ -926,6 +953,50 @@ class DateRangeQuery(DTO):
 class PageQuery(DTO):
     cursor: OpaqueId | None = None
     limit: Annotated[int, Field(ge=1, le=100)] = 50
+
+
+class StartSession(DTO):
+    manager_id: BigIntId | None = None
+    manager_name: Annotated[Text, Field(max_length=160)]
+    settlement: Annotated[Text, Field(max_length=200)]
+    district: Annotated[Text, Field(max_length=200)] | None = None
+    mobile_office_id: Annotated[Text, Field(max_length=100)] = "office-1"
+
+
+class RuntimeSession(DTO):
+    id: BigIntId
+    manager_id: BigIntId
+    location_id: BigIntId
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None
+
+
+class MicrophoneStatus(DTO):
+    state: Literal[
+        "offline", "idle", "starting", "waiting", "recording", "closing", "error"
+    ]
+    session_id: BigIntId | None = None
+    error: Text | None = None
+    last_visit_id: Text | None = None
+    processing_state: Text | None = None
+
+
+class RuntimeContext(DTO):
+    mode: Literal["production"]
+    managers: list[Manager]
+    locations: list[Location]
+    sessions: list[RuntimeSession]
+    microphone: MicrophoneStatus | None = None
+
+
+class RuntimeSessionResult(DTO):
+    id: BigIntId
+    existing: bool | None = None
+    closed: bool | None = None
+
+
+class LogoutResult(DTO):
+    ok: bool
 
 
 # Concrete list classes keep generated schemas and consumers free from Any payloads.

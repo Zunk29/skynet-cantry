@@ -4,6 +4,7 @@ import json
 import os
 import struct
 import tempfile
+import time
 import wave
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -28,7 +29,15 @@ def write_json(path: Path, value: dict) -> None:
             target.write("\n")
             target.flush()
             os.fsync(target.fileno())
-        os.replace(temporary, path)
+        # Windows readers/antivirus can briefly deny replacement on a Docker bind mount.
+        for attempt in range(20):
+            try:
+                os.replace(temporary, path)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

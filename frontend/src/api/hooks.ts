@@ -9,7 +9,7 @@ export interface Resource<T> {
 }
 
 /** Key gates rendering as well as effects: no old selector result even for one paint. */
-export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>): Resource<T> {
+export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, background = false): Resource<T> {
   const loader = useRef(load);
   loader.current = load;
   const [revision, setRevision] = useState(0);
@@ -17,14 +17,14 @@ export function useResource<T>(key: string | null, load: (signal: AbortSignal) =
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    setState({ key, loading: true });
+    setState(old => background && old.key === key && old.data !== undefined ? { ...old, error: undefined } : { key, loading: true });
     loader.current(controller.signal).then(data => {
       if (!controller.signal.aborted) setState({ key, data, loading: false });
     }, error => {
       if (!controller.signal.aborted && !isAbort(error)) setState({ key, error: error instanceof Error ? error : new Error('Ошибка сети'), loading: false });
     });
     return () => controller.abort();
-  }, [key, revision]);
+  }, [key, revision, background]);
   const visible = state.key === key ? state : { loading: !!key };
   return { ...visible, retry: () => setRevision(value => value + 1) };
 }

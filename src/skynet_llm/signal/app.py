@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from . import dto
-from .analysis import TeachingAnalysisAdapter
+from .analysis import AnalysisAdapter, TeachingAnalysisAdapter
 from .catalog import (
     SESSION_COOKIE,
     AccessPolicy,
@@ -36,7 +36,7 @@ from .http_support import (
     install_error_handlers,
     request_id,
 )
-from .import_sources import ImportSourceError
+from .import_sources import ImportSourceError, TranscriptionAdapter
 from .imports import ImportService
 from .ports import Clock
 from .queries import CollectionQueries, DialogueQueries
@@ -118,19 +118,41 @@ CurrentAccount = Annotated[Account, Depends(current_account)]
 
 
 def create_services(
-    data: DemoData, clock: Clock, *, max_upload_bytes: int = 20 * 1024 * 1024
+    data: DemoData,
+    clock: Clock,
+    *,
+    max_upload_bytes: int = 20 * 1024 * 1024,
+    production: bool = False,
 ) -> Services:
     repository = data.repository
     policy = AccessPolicy(repository, data.catalog)
     catalog = CatalogService(repository, data.catalog, policy)
     work = WorkSessionService(repository, data.catalog, policy, clock)
-    imports = ImportService(
+    importer: type[ImportService]
+    analysis_adapter: AnalysisAdapter
+    transcriber: TranscriptionAdapter
+    if production:
+        from skynet_llm.transport import configured_transport
+
+        from .durable_imports import DurableImportService
+        from .real_adapters import ProductionAnalysisAdapter, WhisperTranscriber
+
+        importer = DurableImportService
+        analysis_adapter = ProductionAnalysisAdapter(configured_transport())
+        transcriber = WhisperTranscriber()
+    else:
+        importer = ImportService
+        analysis_adapter = TeachingAnalysisAdapter()
+        transcriber = TeachingTranscriptionAdapter()
+    imports = importer(
         repository,
         policy,
         clock,
-        TeachingAnalysisAdapter(),
-        TeachingTranscriptionAdapter(),
+        analysis_adapter,
+        transcriber,
         max_upload_bytes=max_upload_bytes,
+        analysis_timeout=600.0 if production else 30.0,
+        transcription_timeout=1800.0 if production else 30.0,
     )
 
     def attributes():
@@ -159,11 +181,18 @@ def create_services(
         extra_attributes=imports.attributes,
         dialogue_item=dialogues.item,
         analysis_state=imports.status_for_dialogue,
+        source="production" if production else "demo",
     )
+    if production:
+        from .production import ProductionAuth
+
+        auth: DemoSessionService = ProductionAuth(repository, data.accounts)
+    else:
+        auth = DemoSessionService(repository, data.accounts)
     return Services(
         data=data,
         clock=clock,
-        auth=DemoSessionService(repository, data.accounts),
+        auth=auth,
         policy=policy,
         catalog=catalog,
         work=work,
@@ -185,6 +214,7 @@ def create_app(
     settings: Settings | None = None,
     frontend_directory: Path | None = None,
     seed_demo: bool = False,
+    production: bool = False,
 ) -> FastAPI:
     """Explicit data is never seeded; CLI opts into validated teaching analyses."""
     config = settings or Settings()
@@ -192,6 +222,7 @@ def create_app(
         data or create_demo_data(),
         clock or FrozenClock(),
         max_upload_bytes=config.max_upload_bytes,
+        production=production,
     )
     if seed_demo and data is None:
         from .bootstrap import seed_demo_analyses
@@ -200,6 +231,11 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if production:
+            from .durable_imports import DurableImportService
+
+            assert isinstance(services.imports, DurableImportService)
+            services.imports.resume()
         try:
             yield
         finally:
@@ -270,7 +306,7 @@ def create_app(
 
     @app.get("/health", include_in_schema=False)
     def health():
-        return {"status": "ok", "source": "demo"}
+        return {"status": "ok", "source": "production" if production else "demo"}
 
     @app.get(
         "/api/v2/demo/accounts",
@@ -292,7 +328,11 @@ def create_app(
         operation_id="createDemoSession",
     )
     def sign_in(body: dto.DemoSessionRequest, request: Request, response: Response):
-        token, me = services.auth.create(body.account_id)
+        token, me = (
+            services.auth.create(body.account_id, body.password)
+            if production
+            else services.auth.create(body.account_id)
+        )
         old = request.cookies.get(SESSION_COOKIE)
         if old:
             services.auth.revoke(old)
@@ -673,12 +713,26 @@ def create_app(
             if not isinstance(upload, UploadFile):
                 raise AppError(422, dto.ErrorCode.INVALID_CONTENT, "Нужен файл")
             source_at = form.get("sourceOccurredAt")
+            filename = upload.filename or ""
+            content = await upload.read()
+            if filename.lower().endswith(".zip"):
+                from .archive import unpack_visits
+                from .real_adapters import WhisperTranscriber
+
+                content = await run_in_threadpool(
+                    unpack_visits,
+                    content,
+                    str(source_at) if source_at else None,
+                    mode=str(form.get("archiveMode", "text")),
+                    transcriber=WhisperTranscriber() if production else None,
+                )
+                filename = "archive.json"
             job = await run_in_threadpool(
                 services.imports.create,
                 account,
                 session_id,
-                upload.filename or "",
-                await upload.read(),
+                filename,
+                content,
                 idempotency_key,
                 str(source_at) if source_at is not None else None,
             )
@@ -726,6 +780,9 @@ def create_app(
     ):
         return services.summaries.finalize_weekly(account, id, weekStart)
 
+    from .production import mount_runtime
+
+    mount_runtime(app, services, current_account, enabled=production)
     if frontend_directory is not None:
         mount_frontend(app, frontend_directory)
     return app

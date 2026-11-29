@@ -38,11 +38,12 @@ export function LoadState<T>({ resource, children }: { resource: Resource<T>; ch
   return resource.data === undefined ? null : children(resource.data);
 }
 export function Coverage({ coverage, reason }: { coverage: DTO<'Coverage'>; reason?: string | null }) {
-  return coverage === 'complete' ? null : <small className="coverage">{coverage === 'partial' ? 'Частичный охват' : 'Источник недоступен'}{reason && ` · ${reason}`}</small>;
+  const explanation: Record<string, string> = { source_unavailable: 'Интеграция с учётной системой ещё не подключена', unknown_client_type: 'Тип клиента указан не во всех обращениях', zero_base: 'Появится после первых подходящих обращений' };
+  return coverage === 'complete' ? null : <small className="coverage">{reason && explanation[reason] ? explanation[reason] : coverage === 'partial' ? 'По доступным обращениям' : 'Ожидаем поступления данных'}</small>;
 }
 export function Metric({ metric, title, conversion = false }: { metric: DTO<'Metric'> | DTO<'ConversionMetric'>; title: string; conversion?: boolean }) {
-  return <div className="metric"><span>{title}</span><strong>{metric.value === null ? 'Нет данных' : conversion ? percent(metric.value) : metric.value}</strong>
-    {conversion && <small>База: {metric.numerator ?? 'Нет данных'} из {metric.denominator ?? 'Нет данных'}</small>}
+  return <div className="metric"><span>{title}</span><strong>{metric.value === null ? '—' : conversion ? percent(metric.value) : metric.value}</strong>
+    {conversion && metric.denominator != null && <small>{metric.numerator ?? 0} из {metric.denominator} обращений</small>}
     <Coverage coverage={metric.coverage} reason={metric.reasonCode} /></div>;
 }
 export function Quality({ value }: { value: DTO<'Quality'> | null }) {

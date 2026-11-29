@@ -13,6 +13,7 @@ class SPAFiles(StaticFiles):
     """StaticFiles retains its path containment checks before the SPA fallback."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
+        path = path.replace("\\", "/").lstrip("/")
         if path == "api" or path.startswith("api/"):
             raise HTTPException(status_code=404)
         can_fallback = not Path(path).suffix and scope.get("method") in {

@@ -67,7 +67,15 @@ def transcribe(path: Path, config) -> Transcription:
         or url.fragment
         or not (
             url.scheme == "https"
-            or (url.scheme == "http" and url.host in {"127.0.0.1", "localhost", "::1"})
+            or (
+                url.scheme == "http"
+                and (
+                    url.host in {"127.0.0.1", "localhost", "::1"}
+                    or (
+                        url.host == "stt" and os.getenv("SKYNET_DOCKER_INTERNAL") == "1"
+                    )
+                )
+            )
         )
     ):
         raise ValueError("STT URL: HTTPS либо HTTP на localhost, без пароля и query")
