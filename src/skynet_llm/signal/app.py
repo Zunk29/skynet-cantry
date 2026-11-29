@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import re
 from argparse import ArgumentParser
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, TypeVar, cast
 
-from fastapi import Depends, FastAPI, Query, Request, Response
-from pydantic import BeforeValidator
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from pydantic import BeforeValidator, ValidationError
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
 
 from . import dto
+from .analysis import TeachingAnalysisAdapter
 from .catalog import (
     SESSION_COOKIE,
     AccessPolicy,
@@ -21,6 +26,7 @@ from .catalog import (
     DemoSessionService,
 )
 from .clock import FrozenClock
+from .demo_audio import TeachingTranscriptionAdapter
 from .errors import AppError
 from .fixtures import DemoData, create_demo_data
 from .http_support import (
@@ -30,9 +36,13 @@ from .http_support import (
     install_error_handlers,
     request_id,
 )
+from .import_sources import ImportSourceError
+from .imports import ImportService
 from .ports import Clock
 from .queries import CollectionQueries, DialogueQueries
+from .report_service import ReportsService
 from .spa import mount_frontend
+from .summaries import SummaryService
 from .work import WorkSessionService
 
 T = TypeVar("T")
@@ -50,6 +60,22 @@ def _canonical_date(value: object) -> date:
 
 
 CanonicalDate = Annotated[date, BeforeValidator(_canonical_date)]
+
+
+def report_query(
+    from_date: CanonicalDate | None = Query(default=None, alias="from"),
+    to_date: CanonicalDate | None = Query(default=None, alias="to"),
+    dispatch_id: dto.OpaqueId | None = Query(default=None, alias="dispatchId"),
+    as_of: datetime | None = Query(default=None, alias="asOf"),
+) -> dto.DateRangeQuery:
+    try:
+        return dto.DateRangeQuery.model_validate(
+            {"from": from_date, "to": to_date, "dispatchId": dispatch_id, "asOf": as_of}
+        )
+    except ValidationError:
+        raise AppError(
+            400, dto.ErrorCode.INVALID_FILTER, "Некорректные параметры запроса"
+        ) from None
 
 
 @dataclass(frozen=True)
@@ -78,6 +104,9 @@ class Services:
     collections: CollectionQueries
     dialogues: DialogueQueries
     pager: CursorPager
+    imports: ImportService
+    reports: ReportsService
+    summaries: SummaryService
 
 
 def current_account(request: Request) -> Account:
@@ -88,12 +117,49 @@ def current_account(request: Request) -> Account:
 CurrentAccount = Annotated[Account, Depends(current_account)]
 
 
-def create_services(data: DemoData, clock: Clock) -> Services:
+def create_services(
+    data: DemoData, clock: Clock, *, max_upload_bytes: int = 20 * 1024 * 1024
+) -> Services:
     repository = data.repository
     policy = AccessPolicy(repository, data.catalog)
-    attributes = {row.dialogue_id: row for row in data.sources.attributes.records}
     catalog = CatalogService(repository, data.catalog, policy)
     work = WorkSessionService(repository, data.catalog, policy, clock)
+    imports = ImportService(
+        repository,
+        policy,
+        clock,
+        TeachingAnalysisAdapter(),
+        TeachingTranscriptionAdapter(),
+        max_upload_bytes=max_upload_bytes,
+    )
+
+    def attributes():
+        source = data.sources.attributes
+        return {
+            **(
+                {row.dialogue_id: row for row in source.records}
+                if source.available
+                else {}
+            ),
+            **imports.attributes(),
+        }
+
+    dialogues = DialogueQueries(
+        repository,
+        policy,
+        attributes=attributes,
+        analysis_state=imports.status_for_dialogue,
+    )
+    reports = ReportsService(
+        repository,
+        data.catalog,
+        policy,
+        clock,
+        lambda: data.sources,
+        extra_attributes=imports.attributes,
+        dialogue_item=dialogues.item,
+        analysis_state=imports.status_for_dialogue,
+    )
     return Services(
         data=data,
         clock=clock,
@@ -102,8 +168,13 @@ def create_services(data: DemoData, clock: Clock) -> Services:
         catalog=catalog,
         work=work,
         collections=CollectionQueries(repository, catalog, work),
-        dialogues=DialogueQueries(repository, policy, attributes=lambda: attributes),
+        dialogues=dialogues,
         pager=CursorPager(),
+        imports=imports,
+        reports=reports,
+        summaries=SummaryService(
+            repository, policy, work, clock, reports, pending_jobs=imports
+        ),
     )
 
 
@@ -113,12 +184,46 @@ def create_app(
     clock: Clock | None = None,
     settings: Settings | None = None,
     frontend_directory: Path | None = None,
+    seed_demo: bool = False,
 ) -> FastAPI:
+    """Explicit data is never seeded; CLI opts into validated teaching analyses."""
     config = settings or Settings()
-    services = create_services(data or create_demo_data(), clock or FrozenClock())
-    app = FastAPI(title="SkyNet Signal", version="2.0.0")
+    services = create_services(
+        data or create_demo_data(),
+        clock or FrozenClock(),
+        max_upload_bytes=config.max_upload_bytes,
+    )
+    if seed_demo and data is None:
+        from .bootstrap import seed_demo_analyses
+
+        seed_demo_analyses(services)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        try:
+            yield
+        finally:
+            services.imports.close(wait=True)
+
+    app = FastAPI(title="SkyNet Signal", version="2.0.0", lifespan=lifespan)
     app.state.services = services
     install_error_handlers(app)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, error: RequestValidationError):
+        filters = any(
+            item["loc"] and item["loc"][0] in {"query", "path"}
+            for item in error.errors()
+        )
+        return error_response(
+            400 if filters else 422,
+            dto.ErrorCode.INVALID_FILTER if filters else dto.ErrorCode.INVALID_CONTENT,
+            "Некорректные параметры запроса"
+            if filters
+            else "Проверьте содержимое запроса",
+            request_id(request),
+        )
+
     app.add_middleware(
         RequestBoundary,
         max_body_bytes=config.max_upload_bytes + 64 * 1024,
@@ -130,6 +235,14 @@ def create_app(
         return error_response(
             error.status, error.code, error.message, request_id(request)
         )
+
+    @app.exception_handler(ImportSourceError)
+    async def source_error(request: Request, error: ImportSourceError):
+        code = {
+            413: dto.ErrorCode.PAYLOAD_TOO_LARGE,
+            415: dto.ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+        }.get(error.status, dto.ErrorCode.INVALID_CONTENT)
+        return error_response(error.status, code, error.message, request_id(request))
 
     def paginate(
         collection: dto.Page[T],
@@ -423,6 +536,196 @@ def create_app(
     def dialogue_review(id: str, account: CurrentAccount):
         return services.dialogues.review(account, id)
 
+    @app.get(
+        "/api/v2/me/work", response_model=dto.WorkContext, operation_id="getMyWork"
+    )
+    def my_work(account: CurrentAccount):
+        return services.reports.work_context(account)
+
+    @app.get(
+        "/api/v2/locations/{id}/overview",
+        response_model=dto.Overview,
+        operation_id="getLocationOverview",
+    )
+    def location_overview(
+        id: dto.BigIntId,
+        account: CurrentAccount,
+        query: Annotated[dto.DateRangeQuery, Depends(report_query)],
+    ):
+        return services.reports.location_overview(account, id, query)
+
+    @app.get(
+        "/api/v2/teams/{id}/overview",
+        response_model=dto.TeamOverview,
+        operation_id="getTeamOverview",
+    )
+    def team_overview(
+        id: dto.OpaqueId,
+        account: CurrentAccount,
+        query: Annotated[dto.DateRangeQuery, Depends(report_query)],
+    ):
+        return services.reports.team_overview(account, id, query)
+
+    @app.get(
+        "/api/v2/managers/{id}/profile",
+        response_model=dto.ManagerProfile,
+        operation_id="getManagerProfile",
+    )
+    def manager_profile(
+        id: dto.BigIntId,
+        account: CurrentAccount,
+        query: Annotated[dto.DateRangeQuery, Depends(report_query)],
+    ):
+        return services.reports.manager_profile(account, id, query)
+
+    def evidence(
+        scope: dto.ScopeKind,
+        id: str,
+        request: Request,
+        account: Account,
+        query: dto.DateRangeQuery,
+        reason_code: str | None,
+        kind: dto.LossKind | None,
+        cursor: str | None,
+        limit: int,
+    ):
+        return paginate(
+            services.reports.loss_evidence(
+                account, scope, id, query, reason_code, kind
+            ),
+            request,
+            cursor=cursor,
+            limit=limit,
+            identity=account.id,
+        )
+
+    @app.get(
+        "/api/v2/locations/{id}/losses/evidence",
+        response_model=dto.LossEvidenceList,
+        operation_id="listLocationsLossEvidence",
+    )
+    def location_evidence(
+        id: dto.BigIntId,
+        request: Request,
+        account: CurrentAccount,
+        query: Annotated[dto.DateRangeQuery, Depends(report_query)],
+        reason_code: str | None = Query(default=None, alias="reasonCode"),
+        kind: dto.LossKind | None = None,
+        cursor: str | None = None,
+        limit: Limit = 50,
+    ):
+        return evidence(
+            dto.ScopeKind.LOCATION,
+            id,
+            request,
+            account,
+            query,
+            reason_code,
+            kind,
+            cursor,
+            limit,
+        )
+
+    @app.get(
+        "/api/v2/teams/{id}/losses/evidence",
+        response_model=dto.LossEvidenceList,
+        operation_id="listTeamsLossEvidence",
+    )
+    def team_evidence(
+        id: dto.OpaqueId,
+        request: Request,
+        account: CurrentAccount,
+        query: Annotated[dto.DateRangeQuery, Depends(report_query)],
+        reason_code: str | None = Query(default=None, alias="reasonCode"),
+        kind: dto.LossKind | None = None,
+        cursor: str | None = None,
+        limit: Limit = 50,
+    ):
+        return evidence(
+            dto.ScopeKind.TEAM,
+            id,
+            request,
+            account,
+            query,
+            reason_code,
+            kind,
+            cursor,
+            limit,
+        )
+
+    @app.post(
+        "/api/v2/imports",
+        response_model=dto.ImportJob,
+        status_code=202,
+        operation_id="createImport",
+    )
+    async def create_import(
+        request: Request,
+        account: CurrentAccount,
+        background_tasks: BackgroundTasks,
+        idempotency_key: str = Header(alias="Idempotency-Key"),
+    ):
+        services.policy.require_supervisor(account)
+        async with request.form() as form:
+            session_id = str(form.get("workSessionId", ""))
+            services.policy.session(account, session_id)
+            upload = form.get("file")
+            if not isinstance(upload, UploadFile):
+                raise AppError(422, dto.ErrorCode.INVALID_CONTENT, "Нужен файл")
+            source_at = form.get("sourceOccurredAt")
+            job = await run_in_threadpool(
+                services.imports.create,
+                account,
+                session_id,
+                upload.filename or "",
+                await upload.read(),
+                idempotency_key,
+                str(source_at) if source_at is not None else None,
+            )
+        background_tasks.add_task(services.imports.process, job.id)
+        return job
+
+    @app.get(
+        "/api/v2/imports/{id}", response_model=dto.ImportJob, operation_id="getImport"
+    )
+    def get_import(id: str, account: CurrentAccount):
+        return services.imports.get(account, id)
+
+    @app.post(
+        "/api/v2/imports/{id}/retry",
+        response_model=dto.ImportJob,
+        status_code=202,
+        operation_id="retryImport",
+    )
+    def retry_import(
+        id: str, account: CurrentAccount, background_tasks: BackgroundTasks
+    ):
+        job = services.imports.retry(account, id)
+        if job.status not in {dto.ImportStatus.QUEUED, dto.ImportStatus.PROCESSING}:
+            raise AppError(409, dto.ErrorCode.CONFLICT, "Нет сегментов для повтора")
+        background_tasks.add_task(services.imports.process, job.id)
+        return job
+
+    @app.post(
+        "/api/v2/managers/{id}/daily-summaries/{date}/finalize",
+        response_model=dto.SummaryJob,
+        status_code=202,
+        operation_id="finalizeManagerDay",
+    )
+    def finalize_daily(id: dto.BigIntId, date: CanonicalDate, account: CurrentAccount):
+        return services.summaries.finalize_daily(account, id, date)
+
+    @app.post(
+        "/api/v2/locations/{id}/weekly-summaries/{weekStart}/finalize",
+        response_model=dto.SummaryJob,
+        status_code=202,
+        operation_id="finalizeLocationWeek",
+    )
+    def finalize_weekly(
+        id: dto.BigIntId, weekStart: CanonicalDate, account: CurrentAccount
+    ):
+        return services.summaries.finalize_weekly(account, id, weekStart)
+
     if frontend_directory is not None:
         mount_frontend(app, frontend_directory)
     return app
@@ -436,6 +739,7 @@ def main() -> None:
     parser.add_argument("--frontend", type=Path, default=None)
     args = parser.parse_args()
     app = create_app(
+        seed_demo=True,
         frontend_directory=args.frontend,
         settings=Settings(
             allowed_origins=(
