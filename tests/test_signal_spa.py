@@ -49,6 +49,18 @@ class SignalSPATests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("javascript", response.headers["content-type"])
 
+    def test_custom_404_does_not_break_deep_links_or_api_errors(self):
+        (self.root / "404.html").write_text("<h1>Static error</h1>", encoding="utf-8")
+        response = self.client.get("/manager")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.text, "<h1>Signal</h1>")
+        for path in ["/api", "/api/v2/not-found"]:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 404)
+                self.assertIn("application/json", response.headers["content-type"])
+                self.assertNotIn("Static error", response.text)
+
     def test_missing_build_is_explicit(self):
         with self.assertRaisesRegex(ValueError, "Сборка интерфейса"):
             mount_frontend(FastAPI(), self.root / "missing")
