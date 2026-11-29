@@ -116,7 +116,7 @@ class RequestBoundary:
 
     `allowed_origins` is explicit application configuration, not request headers.
     Requests without Origin remain available to non-browser clients. Session
-    cookies must additionally be HttpOnly and SameSite=Strict at creation.
+    cookies must additionally be HttpOnly and SameSite=Lax at creation.
     """
 
     def __init__(
