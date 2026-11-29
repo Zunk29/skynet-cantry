@@ -20,14 +20,15 @@ test('real API: login, source report, import, review, close and publish', async 
   await expect(page.getByRole('heading', { name: 'Населённые пункты', exact: true })).toBeVisible();
   await page.goto('/supervisor/locations/1?dispatchId=dispatch-1-2026-11-29');
   await expect(page.getByRole('heading', { name: 'Обзор населённого пункта' })).toBeVisible();
-  await expect(page.getByText('15%', { exact: true })).toBeVisible();
-  await expect(page.getByText('66,7%', { exact: true })).toBeVisible();
+  const funnel = page.getByRole('heading', { name: 'Воронка новых клиентов' }).locator('..');
+  await expect(funnel.getByText('15%', { exact: true })).toBeVisible();
+  await expect(funnel.getByText('66,7%', { exact: true })).toBeVisible();
   const overview = await page.request.get('/api/v2/locations/1/overview?dispatchId=dispatch-1-2026-11-29');
   expect(overview.ok()).toBeTruthy();
   expect((await overview.json()).sales.newVisits.value).toBe(20);
 
   await page.goto('/supervisor/sessions/101/import');
-  const file = page.getByLabel('Учебный файл');
+  const file = page.getByLabel('Файл диалога');
   await expect(file).toBeEnabled();
   await file.setInputFiles({
     name: 'pipeline.txt',

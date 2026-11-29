@@ -1,6 +1,10 @@
-# Шрифт кабинета менеджера
+# Шрифты SkyNet Signal
 
-`RobotoCondensed-Regular.ttf` — шрифт заголовков и навигации сайта SkyNet,
+`Onest-Variable.ttf` — шрифт интерфейса с кириллицей. Источник и лицензия SIL
+Open Font License 1.1 — репозиторий Google Fonts, `ofl/onest`.
+Копия лицензии хранится в `Onest-LICENSE.txt`.
+
+`RobotoCondensed-Regular.ttf` — шрифт подписи к логотипу SkyNet Signal,
 получен из https://skynet.ru/webfonts/RobotoCondensed-Regular.ttf.
 В CSS самого сайта он зарегистрирован под именем `Roboto`.
 Здесь отдельное имя `SkyNet Roboto Condensed` исключает конфликт с системным Roboto.

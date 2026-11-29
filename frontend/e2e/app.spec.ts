@@ -11,12 +11,19 @@ test('M06 manager feedback, keyboard dialog, ESC focus and URL restoration (mock
   const http = await mockHttp(page, 'manager');
   await page.goto('/manager');
   await expect(page.getByRole('heading', { name: 'Моя смена', exact: true })).toBeVisible();
+  const shiftMetrics = page.getByRole('group', { name: 'Ключевые показатели' });
+  await expect(shiftMetrics.getByText('Диалоги с оценкой')).toBeVisible();
+  await expect(shiftMetrics.getByText('0', { exact: true })).toHaveCount(3);
   await expect(page.getByRole('navigation', { name: 'Разделы менеджера' })).toHaveCount(0);
   await expect(page.getByText('Каждый разговор важен')).toHaveCount(0);
   expect(await page.evaluate(async () => {
     await document.fonts.load('16px "SkyNet Roboto Condensed"', 'Моя смена');
-    return [...document.fonts].some(font => font.family === 'SkyNet Roboto Condensed' && font.status === 'loaded');
+    await document.fonts.load('16px "Onest"', 'Моя смена');
+    return ['SkyNet Roboto Condensed', 'Onest'].every(family =>
+      [...document.fonts].some(font => font.family === family && font.status === 'loaded'));
   })).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'К содержанию' })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Недочёты' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'С прошлой смены' })).toBeVisible();
   await expect(page.getByText('Без пригодного разбора: 1', { exact: false })).toBeVisible();
@@ -40,7 +47,7 @@ test('M06 manager feedback, keyboard dialog, ESC focus and URL restoration (mock
   await page.reload();
   await expect(modal).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.screenshot({ path: info.outputPath('manager.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('manager.png'), fullPage: true, animations: 'disabled' });
   expect(http.failures).toEqual([]);
 });
 test('M07 latest dispatch, loss evidence, focus and Back/Forward context (mock HTTP)', async ({ page }, info) => {
@@ -49,6 +56,11 @@ test('M07 latest dispatch, loss evidence, focus and Back/Forward context (mock H
   await expect(page).toHaveURL(/dispatchId=dispatch-1/);
   await expect(page.getByText('Подтверждённые заявки', { exact: true })).toBeVisible();
   await expect(page.getByText('15%', { exact: true })).toBeVisible();
+  const funnel = page.getByRole('figure', { name: 'Число визитов, заявок и подключений' });
+  await expect(funnel.getByRole('listitem')).toHaveText(['20Визиты', '3Заявки', '2Подключено']);
+  await page.getByRole('button', { name: 'Темы обращений' }).click();
+  await expect(page.getByText('Запрос о расторжении', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Причины потерь' }).click();
   await noOverflow(page);
   await page.getByRole('button', { name: /Без заявки · price/ }).click();
   const evidence = page.getByRole('dialog', { name: 'Визиты без заявки' });
@@ -75,7 +87,7 @@ test('M07 latest dispatch, loss evidence, focus and Back/Forward context (mock H
   await page.reload();
   await expect(page.getByLabel('С даты')).toHaveValue('2026-11-28');
   await expect(page.getByText('Подтверждённые заявки', { exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('location.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('location.png'), fullPage: true, animations: 'disabled' });
   expect(http.failures).toEqual([]);
 });
 test('M07 team, scoped employee summary and explicit session selection (mock HTTP)', async ({ page }, info) => {
@@ -142,6 +154,7 @@ test('M07 HTTP error never substitutes fixtures and business null remains no dat
   http.setOverviewError(false); http.setBillingUnavailable(true);
   await page.getByRole('button', { name: 'Повторить', exact: true }).click();
   await expect(page.getByText('Нет данных', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('figure').getByRole('listitem').last()).toHaveText(/Нет данных.*Подключено/);
   await noOverflow(page);
   expect(http.failures).toEqual([]);
 });

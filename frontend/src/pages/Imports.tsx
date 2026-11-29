@@ -10,7 +10,9 @@ import { DailySummary } from './Manager';
 import { PeriodFilter, reportQuery } from './Supervisor';
 
 export function SessionsPage() {
-  return <><div className="heading"><p className="eyebrow">Рабочий процесс</p><h1>Разбор материалов</h1><p>Выберите доступную рабочую сессию или откройте её по назначению расписания.</p></div><SessionSelector /><OpenAssignment /></>;
+  return <><div className="heading"><h1>Разбор материалов</h1><p>Выберите рабочую сессию или откройте её по назначению.</p></div>
+    <div className="report-grid session-workspace"><SessionSelector /><OpenAssignment /></div>
+  </>;
 }
 function SessionSelector({ selected }: { selected?: string }) {
   const navigate = useNavigate();
@@ -28,7 +30,7 @@ function SessionSelector({ selected }: { selected?: string }) {
     next.delete('dialogue'); next.delete('kind'); next.delete('reasonCode'); next.delete('importId');
     return `/supervisor/sessions/${id}/import?${next}`;
   };
-  return <Card title="Доступные рабочие сессии"><PeriodFilter />
+  return <Card title="Доступные рабочие сессии" className="session-selector"><PeriodFilter />
     {sessions.loading && <Notice>Загрузка сессий…</Notice>}
     {sessions.error && <ErrorNotice error={sessions.error} retry={sessions.retry} />}
     <label>Рабочая сессия<select value={selected ?? ''} onChange={e => navigate(sessionUrl(e.target.value))}>
@@ -67,7 +69,7 @@ function OpenAssignment() {
     </select></label>
     {!assignments.loading && !assignments.error && !assignments.items.length && <Notice>Нет доступных назначений</Notice>}
     {assignments.more && <button onClick={assignments.more}>Ещё назначения</button>}
-    <button disabled={!assignments.items.some(a => a.id === assignmentId) || action.loading} onClick={open}>{action.loading ? 'Открываем…' : 'Открыть рабочую сессию'}</button>
+    <button className="primary-action" disabled={!assignments.items.some(a => a.id === assignmentId) || action.loading} onClick={open}>{action.loading ? 'Открываем…' : 'Открыть рабочую сессию'}</button>
     {action.error && <ErrorNotice error={action.error} retry={open} />}
   </Card>;
 }
@@ -90,8 +92,7 @@ function ImportContent({ id }: { id: string }) {
     const result = await closeAction.run(signal => api.post('/work-sessions/{id}/close', { path: { id }, signal }));
     if (result) setClosedSession(result);
   };
-  return <><div className="heading"><p className="eyebrow">Рабочий процесс</p><h1>Разбор материалов</h1><p>TXT и JSON с репликами, записи WAV и MP3. Результат разбора появится в этой сессии.</p></div>
-    <SessionSelector selected={id} />
+  return <><div className="heading"><h1>Разбор материалов</h1><p>Загрузите TXT, JSON, WAV, MP3 или ZIP. Результаты появятся в этой сессии.</p></div>
     {sessions.loading && <Notice>Проверяем доступ к сессии {id}…</Notice>}
     {sessions.error && <ErrorNotice error={sessions.error} retry={sessions.retry} />}
     {!sessions.loading && !sessions.error && !session && !sessions.more && <Card title="Сессия недоступна"><Notice>Сессия {id} отсутствует или недоступна. Другая сессия не выбрана.</Notice></Card>}
@@ -102,10 +103,10 @@ function ImportContent({ id }: { id: string }) {
         {closeAction.error && <ErrorNotice error={closeAction.error} retry={close} />}
         <p className="muted">Закрытие сессии не публикует дневной итог.</p>
       </Card>
-      <div className="grid"><Upload session={session} onCompleted={() => setRevision(v => v + 1)} /><Finalize session={session} /></div>
+      <div className="report-grid session-workspace"><Upload session={session} onCompleted={() => setRevision(v => v + 1)} /><Finalize session={session} /></div>
       <Dialogues key={revision} sessionId={id} />
     </>}
-    <OpenAssignment />
+    <div className="report-grid session-workspace"><SessionSelector selected={id} /><OpenAssignment /></div>
   </>;
 }
 function Upload({ session, onCompleted }: { session: DTO<'WorkSessionListItem'>; onCompleted: () => void }) {
@@ -176,7 +177,7 @@ function Upload({ session, onCompleted }: { session: DTO<'WorkSessionListItem'>;
     {file?.name.toLowerCase().endsWith('.zip') && <label>Содержимое архива<select value={archiveMode} disabled={action.loading} onChange={e => { changeInput(); setArchiveMode(e.target.value); }}><option value="text">TXT с ролями — проверка LLM</option><option value="audio">WAV/MP3 — распознавание и LLM</option></select><small>До 50 диалогов, 64 МБ ZIP / 256 МБ распакованных данных. Манифест с ожидаемыми ответами игнорируется. Аудио обрабатывается дольше.</small></label>}
     <label>Время визита, если его нет в файле<input type="text" placeholder="2026-11-29T10:30:00+03:00" value={occurredAt} disabled={!!session.endedAt || action.loading} onChange={e => { changeInput(); setOccurredAt(e.target.value); }} /></label>
     <small>ISO 8601 со смещением. Для нескольких визитов время указывается по каждому сегменту в файле. Дату проверяет сервер.</small>
-    <button onClick={upload} disabled={!file || action.loading || (!!session.endedAt && !key.current)}>{action.loading ? 'Отправляем…' : action.error && lastOperation.current === 'upload' ? 'Повторить загрузку' : 'Загрузить и разобрать'}</button>
+    <button className="primary-action" onClick={upload} disabled={!file || action.loading || (!!session.endedAt && !key.current)}>{action.loading ? 'Отправляем…' : action.error && lastOperation.current === 'upload' ? 'Повторить загрузку' : 'Загрузить и разобрать'}</button>
     {action.error && <ErrorNotice error={action.error} retry={lastOperation.current === 'retry' ? retryJob : upload} />}
     {job && <div className="job" aria-live="polite"><h3>Задание {job.id} · {label(job.status)}</h3><p>Готово {job.completedSegments} из {job.detectedSegments} · Ошибок {job.failedSegments}</p>
       {['queued', 'processing'].includes(job.status) && <p className="muted">Статус обновляется автоматически.</p>}

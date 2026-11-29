@@ -5,13 +5,14 @@ import { useAction } from './api/action';
 import { usePages, useResource } from './api/hooks';
 import { Card, ErrorNotice, Notice } from './components/ui';
 import { ReviewOverlay } from './components/Review';
+import { SignIn } from './components/SignIn';
 import { Manager } from './pages/Manager';
 import { CatalogPage, EmployeePage, LocationPage, SupervisorNavigation, TeamPage } from './pages/Supervisor';
 import { ImportPage, SessionsPage } from './pages/Imports';
-import { SignIn } from './components/SignIn';
 import { Workplace } from './pages/Workplace';
-import './auth.css';
+import './signal.css';
 import './manager.css';
+import './auth.css';
 
 export function App() {
   const navigate = useNavigate();
@@ -27,6 +28,7 @@ export function App() {
   const initial = useResource('me', signal => api.get('/me', { signal }));
   const accounts = usePages<DTO<'DemoAccount'>>(`demo-accounts:${epoch}`, (cursor, signal) => api.get('/demo/accounts', { query: { cursor, limit: 50 }, signal }));
   const login = useAction<DTO<'Me'>>('demo-login');
+  const signOut = useAction<boolean>('sign-out');
   useEffect(() => { if (initial.data) { setMe(initial.data); setAccount(initial.data.accountId); } }, [initial.data]);
   const selectAccount = async (accountId: string, password?: string) => {
     if (!accountId || switching) return;
@@ -41,29 +43,33 @@ export function App() {
   };
   const meError = initial.error instanceof ApiFailure && initial.error.status === 401 ? undefined : initial.error;
   const logout = async () => {
-    const result = await login.run(async signal => { await api.post('/logout', { signal }); return me!; });
+    const result = await signOut.run(async signal => { await api.post('/logout', { signal }); return true; });
     if (result) { clearRequests(); setMe(null); setAccount(''); setEpoch(v => v + 1); navigate('/', { replace: true }); }
   };
-  return <div className={me?.role === 'manager' ? 'manager-mode' : undefined}><header className="top"><div className="top-inner"><Link to="/" className="identity" aria-label="SkyNet Signal — главная"><span className="brand">Sky<span>Net</span></span><span className="product">Signal<br />Аналитика консультаций</span></Link>
-    {production ? <div className="account"><span className="badge">Рабочее пространство</span>{me && <button onClick={logout} disabled={login.loading}>Выйти</button>}</div> : <div className="account"><span className="badge">Учебный источник · demo</span>
-      <label>Демо-аккаунт<select aria-label="Демо-аккаунт" disabled={switching || initial.loading} value={account} onChange={e => selectAccount(e.target.value)}>
+  const checkingSession = initial.loading || (!me && mode.loading) || (switching && !production);
+  return <div className="signal-mode"><header className="top"><div className="top-inner">
+    <a href="#content" className="skip-link">К содержанию</a>
+    <Link to="/" className="identity" aria-label="SkyNet Signal — главная"><span className="brand">Sky<span>Net</span></span><span className="product">Signal<br />Аналитика консультаций</span></Link>
+    {production ? me && <div className="account workspace-account">
+      <span>{me.name}</span><button onClick={logout} disabled={signOut.loading}>Выйти</button>
+    </div> : <div className="account">
+      <label>Демо-аккаунт<select aria-label="Демо-аккаунт" disabled={switching || initial.loading || mode.loading} value={account} onChange={e => selectAccount(e.target.value)}>
         <option value="" disabled>Выберите аккаунт</option>
         {account && !accounts.items.some(a => a.id === account) && <option value={account}>{account}</option>}
-        {accounts.items.map(a => <option value={a.id} key={a.id}>{a.name} · {a.role === 'manager' ? 'менеджер' : 'руководитель'}</option>)}
+        {accounts.items.map(a => <option value={a.id} key={a.id}>{a.name}</option>)}
       </select></label>{accounts.more && <button onClick={accounts.more}>Ещё аккаунты</button>}
     </div>}
-  </div></header><main>
+  </div></header><main id="content" tabIndex={-1}>
     {accounts.error && <ErrorNotice error={accounts.error} retry={accounts.retry} />}
     {login.error && !production && <ErrorNotice error={login.error} retry={() => selectAccount(account)} />}
-    {initial.loading || switching ? <Notice>{switching ? 'Меняем серверную демо-сессию…' : 'Проверяем серверную сессию…'}</Notice>
+    {signOut.error && me && <ErrorNotice error={signOut.error} retry={logout} />}
+    {checkingSession ? <Notice>{switching ? 'Переключаем аккаунт…' : 'Проверяем сессию…'}</Notice>
       : me ? <div key={`${epoch}:${me.accountId}`}>
-        <p className="signed-in">{me.name} · {me.role === 'manager' ? 'Менеджер' : 'Руководитель'}</p>
-        {me.role === 'supervisor' && <SupervisorNavigation />}
-        {production && me.role === 'supervisor' && <nav className="section-nav"><Link to="/workplace">Рабочее место и смены</Link></nav>}
+        {me.role === 'supervisor' && <SupervisorNavigation production={production} />}
         <Routes>
           <Route path="/" element={<Navigate replace to={me.role === 'manager' ? '/manager' : '/supervisor/locations'} />} />
           <Route path="/manager" element={me.role === 'manager' ? <Manager me={me} /> : <Denied />} />
-          {production && <Route path="/workplace" element={<Workplace me={me} />} />}
+          {production && <Route path="/workplace" element={<><div className="heading"><h1>Управление сменами</h1></div><Workplace me={me} /></>} />}
           {me.role === 'supervisor' ? <>
             <Route path="/supervisor/locations" element={<CatalogPage kind="locations" />} />
             <Route path="/supervisor/locations/:id" element={<LocationPage />} />
@@ -77,11 +83,14 @@ export function App() {
           <Route path="*" element={<Card title="Страница не найдена"><Link to="/">На главную</Link></Card>} />
         </Routes>
         <ReviewOverlay />
-      </div> : meError ? <ErrorNotice error={meError} retry={initial.retry} /> : production ? <SignIn accounts={accounts.items} busy={switching || login.loading} error={login.error} submit={selectAccount} /> : <Card title="Войти в учебный кабинет"><Notice>Выберите демо-аккаунт вверху страницы. Доступ и роль определяет сервер.</Notice>
+      </div> : meError ? <ErrorNotice error={meError} retry={initial.retry} /> : production
+      ? <SignIn accounts={accounts.items} busy={switching || login.loading} error={login.error} submit={selectAccount} />
+      : <section className="heading sign-in"><h1>Войти в учебный кабинет</h1>
+        <p>Выберите демо-аккаунт в верхней панели.</p>
         {accounts.loading && <Notice>Загрузка аккаунтов…</Notice>}
         {!accounts.loading && !accounts.error && !accounts.items.length && <Notice>Демо-аккаунты недоступны</Notice>}
-      </Card>}
-    <footer>SkyNet Signal · {production ? 'Рабочее пространство' : 'Учебный контур'} · Время отчётов — Москва</footer>
+      </section>}
+    <footer>SkyNet Signal · {production ? 'Рабочий контур' : 'Учебный контур'} · Время отчётов — Москва</footer>
   </main></div>;
 }
 function Denied() {

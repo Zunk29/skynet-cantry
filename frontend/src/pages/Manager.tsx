@@ -5,6 +5,7 @@ import { useResource } from '../api/hooks';
 import { Card, dateLabel, dialogueNumber, instantLabel, LoadState, Notice, Quality } from '../components/ui';
 import { DialogueLink, Finding } from '../components/Review';
 import { Dialogues } from '../components/Dialogues';
+import { ReportCount } from '../components/ReportCharts';
 
 const feedbackTopics: Record<string, string> = {
   'Уточнён адрес подключения': 'Уточнение адреса',
@@ -41,7 +42,7 @@ export function LatestError({ latest }: { latest: DTO<'DialogueListItem'> | null
   if (review.loading || review.error) return <Card title="Последний разбор"><LoadState resource={review}>{() => null}</LoadState></Card>;
   const findings = review.data?.analysisStatus === 'completed' ? review.data.findings.filter(f => f.kind === 'manager_error') : [];
   if (!findings.length) return null;
-  return <Card title="Недочёты" className="accent">
+  return <Card title="Недочёты" className="accent latest-feedback">
     <p className="latest-dialogue-meta">Диалог {dialogueNumber(latest!.number, id)} · <time dateTime={latest!.occurredAt}>{instantLabel(latest!.occurredAt)} МСК</time></p>
     <p className="latest-dialogue-scope">Замечания только к этому разговору</p>
     {findings.map((finding, i) => <details key={i}><summary>{feedbackTopics[finding.title] ?? finding.title}</summary><Finding value={finding} /></details>)}<DialogueLink id={id}>Открыть последний диалог</DialogueLink></Card>;
@@ -53,23 +54,36 @@ export function Manager({ me }: { me: DTO<'Me'> }) {
     const timer = window.setInterval(() => { if (!document.hidden) work.retry(); }, 10000);
     return () => window.clearInterval(timer);
   }, [me.source]);
-  return <div className="manager-content">
-      <section className="manager-heading">
-        <div className="manager-person"><span className="manager-avatar" aria-hidden="true">{me.name.trim().slice(0, 1)}</span><div><h1>Моя смена</h1><p className="manager-name">{me.name}</p>
-          {work.data && <p className="manager-location">{work.data.workSession?.locationName ?? 'Рабочая сессия ещё не открыта'}{work.data.workDate && <> · {dateLabel(work.data.workDate)}</>}</p>}
-        </div></div>
-        <div className="manager-actions">
-          {work.data && <span className={`session-status ${work.data.workSession && !work.data.workSession.endedAt ? 'is-open' : ''}`}><i aria-hidden="true" />{work.data.workSession ? work.data.workSession.endedAt ? 'Сессия закрыта' : 'Сессия открыта' : 'Нет сессии'}</span>}
-          <button onClick={work.retry} disabled={work.loading}>Обновить смену</button>
-        </div>
-      </section>
-      <LoadState resource={work}>{data => <>
-        <div className="manager-dashboard">
-          <div className="stack manager-feedback">{me.source === 'production' && <Workplace me={me} changed={work.retry} />}<LatestError latest={data.latestDialogue} /><section className="manager-summary" aria-label="Итоги рабочего дня"><WorkSummary work={data} /></section></div>
-          <div className="stack manager-results"><div className="manager-quality"><Quality value={data.quality} /></div>
-            <div className="manager-dialogues">{data.workSession ? <Dialogues key={`${data.latestDialogue?.id}:${data.latestDialogue?.analysisStatus}`} sessionId={data.workSession.id} own /> : <Card title="Диалоги для разбора"><Notice>Диалоги появятся после начала работы</Notice></Card>}</div>
+  const session = work.data?.workSession;
+  return <>
+    <section className="heading manager-heading">
+      <div><p className="eyebrow">Кабинет менеджера</p><h1>Моя смена</h1>
+        {work.data && <p className="manager-location">{session?.locationName ?? 'Рабочая сессия ещё не открыта'}{work.data.workDate && <> · {dateLabel(work.data.workDate)}</>}</p>}
+      </div>
+      <div className="manager-actions">
+        {session && <span className={`session-status ${session.endedAt ? '' : 'is-open'}`}>{session.endedAt ? 'Сессия закрыта' : 'Сессия открыта'}</span>}
+        <button onClick={work.retry} disabled={work.loading}>Обновить смену</button>
+      </div>
+    </section>
+    <LoadState resource={work}>{data => <div className="signal-report">
+      <div className="report-kpis is-shift" role="group" aria-label="Ключевые показатели">
+        <ReportCount title="Диалоги с оценкой" value={data.quality?.reviewedDialogs ?? null} />
+        <ReportCount title="Оценено действий" value={data.quality?.evaluated ?? null} />
+        <ReportCount title="Выполнено действий" value={data.quality?.met ?? null} />
+      </div>
+      <div className="report-grid shift-grid">
+        <Quality value={data.quality} chart />
+        <div className="shift-feedback">
+          {me.source === 'production' && <Workplace me={me} changed={work.retry} />}
+          <LatestError latest={data.latestDialogue} />
+          <div className="stack" role="region" aria-label="Итоги рабочего дня">
+            <WorkSummary work={data} />
           </div>
         </div>
-      </>}</LoadState>
-  </div>;
+        <div className="shift-dialogues">
+          {data.workSession ? <Dialogues key={`${data.latestDialogue?.id}:${data.latestDialogue?.analysisStatus}`} sessionId={data.workSession.id} own /> : <Card title="Диалоги для разбора"><Notice>Диалоги появятся после начала работы</Notice></Card>}
+        </div>
+      </div>
+    </div>}</LoadState>
+  </>;
 }

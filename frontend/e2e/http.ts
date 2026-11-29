@@ -8,6 +8,7 @@ export async function mockHttp(page: Page, role: 'manager' | 'supervisor' = 'sup
   let currentRole = role;
   let closed = false, uploadCount = 0, importPolls = 0, finalizeCount = 0;
   let failOverview = false, billingUnavailable = false;
+  await page.route('**/health', route => route.fulfill({ json: { status: 'ok', source: 'demo' } }));
   const partial = checked('ImportJob', { ...fixture('ImportJob', 'import-partial'), errors: [{ segmentKey: 'visit-b', code: 'temporary_failure', message: 'Временный сбой анализа.', retryable: true }] });
   let job = checked('ImportJob', { ...partial, status: 'queued', completedSegments: 0, failedSegments: 0, dialogues: [], errors: [] });
   async function send<K extends keyof components['schemas']>(route: Route, schema: K, value: unknown, status = 200) {
