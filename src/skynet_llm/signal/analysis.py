@@ -210,7 +210,7 @@ def _findings(report: TxtAnalysis) -> list[Finding]:
 
 
 def validate_analysis_projection(
-    payload: dict[str, Any],
+    payload: object,
     segment: ParsedSegment,
     *,
     visit_id: str,
@@ -221,6 +221,12 @@ def validate_analysis_projection(
     demo: bool = False,
 ) -> ValidatedAnalysisProjection:
     """Reject foreign/corrupt analysis before it becomes an accepted stored row."""
+    # Core from_payload assumes these containers/keys before Pydantic validation.
+    # Validate the parsed JSON shape here, not by masking arbitrary core failures.
+    if not isinstance(payload, dict) or not isinstance(payload.get("result"), dict):
+        raise ValueError("Analysis report and result must be objects")
+    if payload.get("source_coverage") not in ("complete", "excerpt", "unknown"):
+        raise ValueError("Analysis report requires valid source_coverage")
     report = TxtAnalysis.from_payload(payload)
     card = report.result
     if card.visit_id != visit_id or card.shift_id != shift_id:

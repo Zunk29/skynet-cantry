@@ -110,7 +110,21 @@ def transcript_to_txt(transcript: Transcript) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _utf8_identifier(value: str) -> bool:
+    if not value.strip() or value != value.strip():
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def source_message_id(source_id: str, segment_key: str) -> str:
+    if not _utf8_identifier(source_id):
+        raise ImportSourceError(422, "invalid_source_id", "Некорректный ID источника.")
+    if not _utf8_identifier(segment_key):
+        raise ImportSourceError(422, "boundary_required", "Некорректный ключ визита.")
     identity = json.dumps(
         ["signal-manual-v1", source_id, segment_key],
         ensure_ascii=False,
@@ -192,7 +206,7 @@ def _parse_visit(
         raise ImportSourceError(
             422, "invalid_segment", "Некорректная структура визита."
         ) from None
-    if not visit.segmentKey.strip() or visit.segmentKey != visit.segmentKey.strip():
+    if not _utf8_identifier(visit.segmentKey):
         raise ImportSourceError(422, "boundary_required", "Некорректный ключ визита.")
     occurred = aware_utc(
         visit.occurredAt if visit.occurredAt is not None else fallback_time
@@ -206,6 +220,7 @@ def _parse_visit(
             else Transcript.model_validate({"replies": visit.replies})
         )
         text = visit.transcript or transcript_to_txt(transcript)
+        text.encode("utf-8")
         # Both entry forms must survive the same core TXT boundary unchanged.
         if canonical_transcript(parse_consultation(text)) != canonical_transcript(
             transcript
@@ -379,10 +394,8 @@ def parse_upload(
                 if not isinstance(document, dict):
                     raise ValueError
                 json_source_id = document.get("sourceId")
-                if (
-                    not isinstance(json_source_id, str)
-                    or not json_source_id.strip()
-                    or json_source_id != json_source_id.strip()
+                if not isinstance(json_source_id, str) or not _utf8_identifier(
+                    json_source_id
                 ):
                     raise ValueError
                 source_id = json_source_id
@@ -432,7 +445,7 @@ def parse_upload(
             if isinstance(raw, dict)
             else None
         )
-        safe_key = key if isinstance(key, str) and key.strip() else None
+        safe_key = key if isinstance(key, str) and _utf8_identifier(key) else None
         try:
             if txt_boundary_required:
                 raise ImportSourceError(

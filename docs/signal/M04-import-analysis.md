@@ -309,3 +309,41 @@ unknown/no hallucination, ID/role/text/timing mismatch, ссылки друго�
 Не проверялись реальная транскрибация/реальный LLM, HTTP, права, атомарная запись,
 параллельный импорт, job retries, закрытые сессии, сводки и CRM. Эти сценарии
 не входят в Phase A и должны пройти отдельную интеграционную приёмку.
+
+## Исправления после первого независимого review
+
+Отчёт review: `docs/reviews/M04-phase-A.md` в review-worktree,
+commit `bbb3b14be4b1b1e4585bd1b39eb18ad87eb8d676`;
+вердикт для исходного author SHA `981a82c` — **CHANGES_REQUIRED**.
+Следующие изменения требуют повторной независимой проверки нового HEAD:
+
+- **R1:** `sourceId` и `segmentKey` явно проверяются на кодируемость в UTF-8
+  до хеширования. Непригодный root ID → безопасный `ImportSourceError`,
+  422 `invalid_json`; плохой ключ → отдельный `boundary_required`.
+  В DTO ошибки такой ключ заменяется на `None`, чтобы и сам ответ ошибки
+  оставался кодируемым. Хорошие сегменты до/после плохого сохраняются;
+  формула стабильных ID для допустимого ввода не меняется.
+  Публичный `source_message_id` также проверяет аргументы
+  (`invalid_source_id` / `boundary_required`). Корректные кириллица и emoji
+  допустимы, lone surrogate не заменяется и не принимается.
+  Аналогичный escaped surrogate внутри речи → segment error `invalid_replies`,
+  а не поздний сбой при хешировании текста в адаптере.
+- **R2:** публичная граница `validate_analysis_projection` принимает parsed
+  `object`, явно требует object report / object result и допустимый
+  `source_coverage` до вызова core. Отсутствующие/null/list/scalar контейнеры
+  и отсутствующий coverage теперь дают документированный `ValueError`.
+  Полная контекстная проверка `TxtAnalysis.from_payload` сохранена.
+  Нет общего перехвата `Exception`/`BaseException`, `KeyError` или
+  `AttributeError`: корректные предусловия исключают эти ошибки формы,
+  а Pydantic/семантические отказы остаются `ValueError`.
+  Непригодный отчёт не превращается в фиктивный accepted/needs_review.
+
+Добавлены шесть тестов: фактические repro R1/R2 сначала воспроизведены на
+старом коде; затем проверены обе очередности good/bad сегментов, high/low
+surrogate, безопасная сериализация ошибок, single/container source ID,
+Unicode round-trip, escaped surrogate в речи, публичный identity helper,
+missing/null/non-object report/result, недостающие и неверные nested поля,
+сохранность валидного отчёта после отрицательных проверок.
+После исправлений авторский прогон: **82 tests PASS**
+(45 baseline + 37 M04), Ruff check/format — PASS, mypy шести файлов — PASS.
+Сценарии Phase B и остальные ограничения выше остаются в силе.

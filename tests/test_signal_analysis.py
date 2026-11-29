@@ -410,6 +410,67 @@ class SignalAnalysisTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate(payload, segment)
 
+    def test_malformed_report_root_and_result_raise_value_error(self) -> None:
+        original = fixture()
+        segment = segment_for(original)
+        malformed: list[Any] = [
+            {},
+            {"result": None},
+            {"result": [], "source_coverage": "unknown"},
+            None,
+            [],
+            "not a report",
+            1,
+            True,
+            {"result": "not an object"},
+            {"result": 1},
+            {"result": True},
+            {"result": {}, "source_coverage": "unknown"},
+        ]
+        for payload in malformed:
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                validate_analysis_projection(
+                    payload,
+                    segment,
+                    visit_id=original["result"]["visit_id"],
+                    shift_id=original["result"]["shift_id"],
+                )
+
+    def test_malformed_report_fields_and_nested_shapes_raise_value_error(self) -> None:
+        original = fixture()
+        segment = segment_for(original)
+        malformed = []
+        invalid_values: list[Any] = [None, [], 1, "bad", {}]
+        for field in (
+            "source_coverage",
+            "checklist_for_display",
+            "visit_facts",
+            "audit",
+        ):
+            missing = deepcopy(original)
+            del missing[field]
+            malformed.append(missing)
+            for value in invalid_values:
+                if field == "audit" and value == {}:
+                    continue  # Empty audit is a valid core object.
+                payload = deepcopy(original)
+                payload[field] = value
+                malformed.append(payload)
+        for field in ("transcript", "checklist_config", "routing", "review"):
+            missing = deepcopy(original)
+            del missing["result"][field]
+            malformed.append(missing)
+            for value in ([], 1, "bad", {}):
+                payload = deepcopy(original)
+                payload["result"][field] = value
+                malformed.append(payload)
+        for index, payload in enumerate(malformed):
+            with self.subTest(case=index), self.assertRaises(ValueError):
+                validate(payload, segment)
+        self.assertEqual(
+            validate(original, segment).full_report.result.status, "reviewed"
+        )
+
     def test_expected_identity_snapshot_versions_and_coverage(self) -> None:
         payload = fixture()
         segment = segment_for(payload)

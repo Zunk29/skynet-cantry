@@ -82,6 +82,79 @@ class SignalImportSourceTests(unittest.TestCase):
             source_message_id("a:b", "c"), source_message_id("a", "b:c")
         )
 
+    def test_surrogate_segment_key_preserves_good_multi_segments(self) -> None:
+        # Exact review repro: escaped JSON is valid UTF-8, decoded key is not.
+        for bad_key in ("bad\ud800", "\udfff", "\ud800\ud800"):
+            for bad_first in (False, True):
+                visits = [visit(segmentKey="good"), visit(segmentKey=bad_key)]
+                if bad_first:
+                    visits.reverse()
+                with self.subTest(bad_key=repr(bad_key), bad_first=bad_first):
+                    data = json.dumps({"sourceId": "source", "visits": visits}).encode()
+                    parsed = parse_upload("input.json", data)
+                    self.assertEqual(parsed.detected_segments, 2)
+                    self.assertEqual([s.segment_key for s in parsed.segments], ["good"])
+                    self.assertEqual(
+                        parsed.segments[0].source_message_id,
+                        source_message_id("source", "good"),
+                    )
+                    self.assertEqual(len(parsed.errors), 1)
+                    self.assertEqual(parsed.errors[0].code, "boundary_required")
+                    self.assertIsNone(parsed.errors[0].segment_key)
+                    json.dumps(
+                        parsed.errors[0].model_dump(mode="json"), ensure_ascii=False
+                    ).encode("utf-8")
+
+    def test_surrogate_source_id_is_safe_typed_container_error(self) -> None:
+        for bad_id in ("\ud800", "source\udfff", "\ud800\ud800"):
+            for raw_visits in ({"visits": [visit()]}, visit()):
+                with self.subTest(bad_id=repr(bad_id), multi="visits" in raw_visits):
+                    data = json.dumps({"sourceId": bad_id, **raw_visits}).encode()
+                    with self.assertRaises(ImportSourceError) as caught:
+                        parse_upload("input.json", data)
+                    self.assertEqual(caught.exception.status, 422)
+                    self.assertEqual(caught.exception.code, "invalid_json")
+                    caught.exception.message.encode("utf-8")
+                    self.assertNotIn("surrogate", caught.exception.message.lower())
+
+    def test_surrogate_speech_is_segment_error_not_a_later_hash_failure(self) -> None:
+        for bad_speech in (
+            {"transcript": "R001 | ПОСЕТИТЕЛЬ | Вопрос\ud800.\n"},
+            {"replies": [{"id": "R001", "role": "visitor", "text": "Вопрос\udfff."}]},
+        ):
+            data = json.dumps(
+                {
+                    "sourceId": "source",
+                    "visits": [
+                        visit(segmentKey="good"),
+                        {"segmentKey": "bad", "occurredAt": TIME, **bad_speech},
+                    ],
+                }
+            ).encode()
+            with self.subTest(form=next(iter(bad_speech))):
+                parsed = parse_upload("input.json", data)
+                self.assertEqual([s.segment_key for s in parsed.segments], ["good"])
+                self.assertEqual(len(parsed.errors), 1)
+                self.assertEqual(parsed.errors[0].code, "invalid_replies")
+                self.assertEqual(parsed.errors[0].segment_key, "bad")
+
+    def test_public_identity_helper_rejects_non_utf8_and_accepts_real_unicode(
+        self,
+    ) -> None:
+        for source_id, segment_key in (("\ud800", "good"), ("source", "bad\udfff")):
+            with self.subTest(source=repr(source_id), segment=repr(segment_key)):
+                with self.assertRaises(ImportSourceError) as caught:
+                    source_message_id(source_id, segment_key)
+                self.assertEqual(caught.exception.status, 422)
+                caught.exception.message.encode("utf-8")
+        document = {"sourceId": "источник😀", "visits": [visit(segmentKey="визит🌍")]}
+        parsed = parse_upload("input.json", json.dumps(document).encode())
+        self.assertFalse(parsed.errors)
+        self.assertEqual(
+            parsed.segments[0].source_message_id,
+            source_message_id("источник😀", "визит🌍"),
+        )
+
     def test_every_fixture_defaults_to_its_own_coverage(self) -> None:
         for example in load_examples():
             payload = example["payload"]
