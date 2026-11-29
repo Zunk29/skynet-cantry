@@ -18,7 +18,6 @@ for (const scope of [
     await expect.poll(() => http.calls.some(c => c.path.startsWith(`${scope.endpoint}?`))).toBe(true);
     const previousCalls = http.calls.filter(c => c.path.startsWith(`${scope.endpoint}?`)).length;
 
-    // Exact review repro: submit 27..28 after the already selected 29..29.
     await start.fill('2026-11-27');
     await end.fill('2026-11-28');
     const validity = await end.evaluate((element: HTMLInputElement) => ({
