@@ -1,0 +1,46 @@
+{
+  "id": "188",
+  "number": "УЧ-188",
+  "topic": "Стоимость подключения",
+  "workSessionId": "402",
+  "occurredAt": "2026-11-29T07:30:00Z",
+  "clientType": "new",
+  "category": "red",
+  "outcome": "application_declined",
+  "analysisStatus": "completed",
+  "replies": [
+    {"id": "R001", "role": "manager", "text": "Здравствуйте! Хотите подключить интернет?", "startMs": null, "endMs": null},
+    {"id": "R002", "role": "visitor", "text": "Спасибо, пока не буду подключать: для меня дорого.", "startMs": null, "endMs": null}
+  ],
+  "checklist": {
+    "sourceCoverage": "complete",
+    "rubricVersion": "demo-v1",
+    "items": [
+      {"id": "explain_price", "rubricVersion": "demo-v1", "label": "Объяснили стоимость", "status": "missed", "evidence": []}
+    ]
+  },
+  "findings": [
+    {
+      "kind": "manager_error",
+      "title": "Не объяснили стоимость",
+      "description": "Действие в расшифровке не найдено",
+      "guidelineItem": "explain_price",
+      "recommendation": "Объяснить состав стоимости подключения.",
+      "evidenceBasis": "absence_in_transcript",
+      "verificationState": "unverified",
+      "evidence": []
+    },
+    {
+      "kind": "client_problem",
+      "title": "Стоимость",
+      "description": "Клиент сообщил о высокой для него стоимости.",
+      "guidelineItem": null,
+      "recommendation": null,
+      "evidenceBasis": "explicit_statement",
+      "verificationState": "reported",
+      "evidence": [
+        {"replyId": "R002", "role": "visitor", "text": "Спасибо, пока не буду подключать: для меня дорого."}
+      ]
+    }
+  ]
+}

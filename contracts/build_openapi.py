@@ -1,0 +1,89 @@
+"""Check static OpenAPI schemas against DTOs, or print regenerated schema entries.
+
+Run with PYTHONPATH=src. The HTTP contract remains static: this is not a server.
+Route declarations intentionally live in openapi.yaml, not in a second router.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from enum import StrEnum
+from pathlib import Path
+
+from pydantic import TypeAdapter
+from pydantic.json_schema import models_json_schema
+
+from skynet_llm.signal import dto
+
+ROOT = Path(__file__).resolve().parent
+
+
+def schemas() -> dict:
+    models = [
+        value
+        for name in dto.__all__
+        if isinstance(value := getattr(dto, name), type)
+        and issubclass(value, dto.DTO)
+        and value not in {dto.DTO, dto.Page}
+    ]
+    _, document = models_json_schema(
+        [(model, "validation") for model in models],
+        ref_template="#/components/schemas/{model}",
+        by_alias=True,
+    )
+    result = document["$defs"]
+    # Keep subclass-required nullable fields and JSON Schema conditionals intact:
+    # ConversionMetric is not interchangeable with the count-only Metric payload.
+    for name in ("visitToApplication", "applicationToConnection"):
+        if result["Sales"]["properties"][name] != {
+            "$ref": "#/components/schemas/ConversionMetric"
+        }:
+            raise ValueError("Sales conversions must use ConversionMetric")
+    for name in dto.__all__:
+        value = getattr(dto, name)
+        if isinstance(value, type) and issubclass(value, StrEnum):
+            result[name] = TypeAdapter(value).json_schema()
+    result["ImportUpload"] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["workSessionId", "file"],
+        "properties": {
+            "workSessionId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$",
+            },
+            "file": {
+                "type": "string",
+                "format": "binary",
+                "description": "UTF-8 TXT/JSON replies or teaching WAV/MP3.",
+            },
+            "sourceOccurredAt": {
+                "anyOf": [
+                    {"type": "string", "format": "date-time"},
+                    {"type": "null"},
+                ]
+            },
+        },
+    }
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    result = schemas()
+    if args.check:
+        import yaml
+
+        actual = yaml.safe_load((ROOT / "openapi.yaml").read_text())
+        if actual["components"]["schemas"] != result:
+            raise SystemExit("OpenAPI schema drift: update static schemas with DTOs")
+    else:
+        for name, schema in sorted(result.items()):
+            print(f"    {name}: {json.dumps(schema, ensure_ascii=False)}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,22 @@
+{
+  "demo-accounts.json": "DemoAccountList",
+  "demo-session.json": "DemoSessionRequest",
+  "me.json": "Me",
+  "work-first-day.json": "WorkContext",
+  "work-previous-summary.json": "WorkContext",
+  "overview-20-3-2.json": "Overview",
+  "overview-billing-unavailable.json": "Overview",
+  "sales-partial.json": "Sales",
+  "review.json": "DialogueReview",
+  "review-not-analyzed.json": "DialogueReview",
+  "import-partial.json": "ImportJob",
+  "locations.json": "LocationList",
+  "dispatches.json": "DispatchList",
+  "dispatches-unavailable.json": "DispatchList",
+  "assignments.json": "AssignmentList",
+  "work-sessions.json": "WorkSessionList",
+  "summary-pending.json": "SummaryJob",
+  "summary-failed.json": "SummaryJob",
+  "loss-evidence.json": "LossEvidenceList",
+  "error.json": "ErrorResponse"
+}

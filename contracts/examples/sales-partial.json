@@ -1,0 +1,8 @@
+{
+  "newVisits": {"value": 20, "coverage": "partial", "reasonCode": "source_partial"},
+  "applications": {"value": 3, "coverage": "partial", "reasonCode": "crm_partial"},
+  "connected": {"value": null, "coverage": "unavailable", "reasonCode": "billing_unavailable"},
+  "visitToApplication": {"value": null, "coverage": "partial", "reasonCode": "source_partial", "numerator": 3, "denominator": 20},
+  "applicationToConnection": {"value": null, "coverage": "unavailable", "reasonCode": "billing_unavailable", "numerator": null, "denominator": null},
+  "coverage": {"unknownClientType": 1, "unknownOutcome": 1, "unattributedApplications": 1, "applicationsWithoutExternalId": 1}
+}
