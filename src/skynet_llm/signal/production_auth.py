@@ -9,7 +9,7 @@ from secrets import token_bytes, token_urlsafe
 from uuid import uuid4
 
 from . import dto
-from .catalog import Account, DemoSessionService
+from .catalog import Account
 from .errors import AppError, forbidden, not_found
 
 MANAGER_LOGIN = re.compile(r"manager-([1-9][0-9]{0,18})", re.ASCII)
@@ -35,9 +35,9 @@ def unauthorized(message="Требуется вход"):
     return AppError(401, dto.ErrorCode.UNAUTHENTICATED, message)
 
 
-class ProductionAuth(DemoSessionService):
+class ProductionAuth:
     def __init__(self, repository, clock):
-        super().__init__(repository, ())
+        self.repository = repository
         self.clock = clock
         login = os.getenv("SIGNAL_ADMIN_LOGIN", "supervisor").strip()
         password = os.environ["SIGNAL_ADMIN_PASSWORD"]
@@ -60,9 +60,16 @@ class ProductionAuth(DemoSessionService):
 
     @staticmethod
     def _me(account):
-        return DemoSessionService._me(account).model_copy(
-            update={"source": "production"}
+        return dto.Me(
+            account_id=account.id,
+            name=account.name,
+            role=account.role,
+            manager_id=account.manager_id,
+            source="production",
         )
+
+    def me(self, token: str | None) -> dto.Me:
+        return self._me(self.resolve(token))
 
     @staticmethod
     def _credential(password):

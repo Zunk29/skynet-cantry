@@ -96,7 +96,7 @@ def install_error_handlers(app: FastAPI) -> None:
     async def http_handler(request: Request, error: HTTPException):
         errors = {
             400: (ErrorCode.INVALID_FILTER, "Некорректные параметры запроса"),
-            401: (ErrorCode.UNAUTHENTICATED, "Выберите учебную учётную запись"),
+            401: (ErrorCode.UNAUTHENTICATED, "Требуется вход"),
             403: (ErrorCode.FORBIDDEN, "Операция недоступна"),
             404: (ErrorCode.NOT_FOUND, "Объект не найден"),
             409: (ErrorCode.CONFLICT, "Операция конфликтует с текущим состоянием"),
@@ -158,7 +158,13 @@ class RequestBoundary:
             return
         identifier = uuid4().hex
         scope.setdefault("state", {})["request_id"] = identifier
-        if scope["method"] != "POST" or path.rstrip("/") != API_PREFIX + "/imports":
+        path = path.rstrip("/")
+        is_recording = path.startswith(
+            API_PREFIX + "/me/work-sessions/"
+        ) and path.endswith("/recordings")
+        if scope["method"] != "POST" or not (
+            path == API_PREFIX + "/imports" or is_recording
+        ):
             await self._bounded(scope, receive, send, identifier)
             return
         if not self._upload_slots.acquire(blocking=False):

@@ -1,4 +1,4 @@
-"""Commands for local recording, voice enrollment and recoverable analysis."""
+"""Server-side audio worker, voice enrollment and queue maintenance."""
 
 import argparse
 import logging
@@ -15,8 +15,6 @@ from .config import load_config
 from .storage import process_lock, read_json, write_json
 from .stt import Transcription, enroll, transcribe
 from .worker import export_transcript, run_worker
-
-logger = logging.getLogger(__name__)
 
 
 def visit_folder(config, identifier):
@@ -82,16 +80,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("audio-config.json"))
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("devices", help="Список микрофонов")
-    live = commands.add_parser("listen", help="Запись по фразам + фоновый worker")
-    live.add_argument("--capture-only", action="store_true")
     process = commands.add_parser("process", help="Обработка локальной очереди")
     process.add_argument("--once", action="store_true")
-    playback = commands.add_parser("replay", help="Разделить готовый WAV через Vosk")
-    playback.add_argument("wav", type=Path)
-    sample = commands.add_parser("record-sample", help="Записать голосовой образец")
-    sample.add_argument("wav", type=Path)
-    sample.add_argument("--seconds", type=int, default=25)
     register = commands.add_parser("enroll", help="Зарегистрировать голос через STT")
     register.add_argument("wav", type=Path)
     register.add_argument("--person-id", required=True)
@@ -118,40 +108,11 @@ def main(argv=None):
     load_dotenv(override=False, interpolate=False)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     stop = threading.Event()
-    worker = None
     try:
-        if args.command == "devices":
-            import sounddevice as sd
-
-            print(sd.query_devices())
-            return 0
         config = load_config(args.config)
         root = Path(config.data_dir)
-        if args.command == "listen":
-            from .runtime import listen
-
-            if not args.capture_only:
-
-                def work():
-                    try:
-                        run_worker(config, stop)
-                    except Exception as exc:  # noqa: BLE001 - stop capture if worker dies
-                        logger.error("Worker остановлен (%s)", type(exc).__name__)
-                        stop.set()
-
-                worker = threading.Thread(target=work, daemon=True)
-                worker.start()
-            listen(config, stop)
-        elif args.command == "process":
+        if args.command == "process":
             run_worker(config, stop, once=args.once)
-        elif args.command == "replay":
-            from .runtime import replay
-
-            print(f"Выделено записей: {replay(args.wav, config)}")
-        elif args.command == "record-sample":
-            from .runtime import record_sample
-
-            record_sample(args.wav, seconds=args.seconds, device=config.device)
         elif args.command == "enroll":
             result = transcribe(args.wav, config)
             enroll(
@@ -187,19 +148,15 @@ def main(argv=None):
                     manual_review(config, args)
     except KeyboardInterrupt:
         return 0
-    except Exception as exc:  # noqa: BLE001 - CLI boundary for optional native drivers
+    except Exception as exc:  # noqa: BLE001 - avoid exposing adapter internals
         # Audio CLI errors are local; remote exceptions never expose response bodies.
         if isinstance(exc, (ValueError, FileNotFoundError, RuntimeError)):
             print(f"Ошибка: {exc}")
         else:
             print(
-                f"Ошибка ({type(exc).__name__}). Проверьте окружение и инструкцию docs/audio.md."
+                f"Ошибка ({type(exc).__name__}). Проверьте окружение и инструкцию docs/docker.md."
             )
         return 2
-    finally:
-        stop.set()
-        if worker:
-            worker.join(timeout=3)
     return 0
 
 

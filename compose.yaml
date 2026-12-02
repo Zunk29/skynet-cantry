@@ -36,28 +36,13 @@ services:
       db:
         condition: service_healthy
 
-  viewer:
-    <<: *app
-    ports:
-      - '127.0.0.1:8766:8766'
-    healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8766/api/health', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-    depends_on:
-      db-init:
-        condition: service_completed_successfully
-
   api:
     <<: *app
-    command: [python, -m, skynet_llm.signal.production]
     ports:
       - '127.0.0.1:8787:8787'
     environment:
       DATABASE_URL: postgresql+psycopg://skynet:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .docker.env}@db:5432/skynet
       SIGNAL_HOST: 0.0.0.0
-      SIGNAL_MICROPHONE_CONTROL: ${SIGNAL_MICROPHONE_CONTROL:-0}
       AUDIO_DATA_DIR: /app/.local/audio
       STT_URL: http://stt:9000
       SKYNET_DOCKER_INTERNAL: '1'
@@ -81,11 +66,8 @@ services:
       - .env
     environment:
       PYANNOTE_METRICS_ENABLED: '0'
-    ports:
-      - '127.0.0.1:9000:9000'
     volumes:
       - model-cache:/home/skynet/.cache
-      - ./.local:/app/.local
     shm_size: 1gb
     init: true
     restart: 'on-failure:3'

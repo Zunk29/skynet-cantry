@@ -190,20 +190,6 @@ class ErrorResponse(DTO):
     error: ApiError
 
 
-class DemoAccount(DTO):
-    """Public *teaching-only* account; contains neither token nor access policy."""
-
-    id: OpaqueId
-    name: Text
-    role: Role
-    manager_id: BigIntId | None
-
-
-class DemoSessionRequest(DTO):
-    account_id: OpaqueId
-    password: str | None = None
-
-
 class LoginRequest(DTO):
     login: Annotated[str, Field(min_length=1, max_length=128, pattern=r"\S")]
     password: Annotated[str, Field(min_length=1, max_length=1024)]
@@ -219,7 +205,7 @@ class Me(DTO):
     name: Text
     role: Role
     manager_id: BigIntId | None
-    source: Literal["demo", "production"] = "demo"
+    source: Literal["production"] = "production"
 
 
 T = TypeVar("T")
@@ -289,10 +275,6 @@ class ManagerList(Page[Manager]):
 
 
 class MobileOfficeList(Page[MobileOffice]):
-    pass
-
-
-class DemoAccountList(Page[DemoAccount]):
     pass
 
 
@@ -705,7 +687,7 @@ class Overview(DTO):
     scope: Scope
     period: Period
     as_of: AwareDatetime
-    source: Literal["demo", "production"]
+    source: Literal["production"]
     sales: Sales
     losses: Losses
     existing_client_topics: ExistingClientTopics
@@ -982,22 +964,11 @@ class RuntimeSession(DTO):
     ended_at: AwareDatetime | None
 
 
-class MicrophoneStatus(DTO):
-    state: Literal[
-        "offline", "idle", "starting", "waiting", "recording", "closing", "error"
-    ]
-    session_id: BigIntId | None = None
-    error: Text | None = None
-    last_visit_id: Text | None = None
-    processing_state: Text | None = None
-
-
 class RuntimeContext(DTO):
     mode: Literal["production"]
     managers: list[Manager]
     locations: list[Location]
     sessions: list[RuntimeSession]
-    microphone: MicrophoneStatus | None = None
 
 
 class RuntimeSessionResult(DTO):

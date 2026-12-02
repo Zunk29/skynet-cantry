@@ -61,7 +61,7 @@ def schemas() -> dict:
             "file": {
                 "type": "string",
                 "format": "binary",
-                "description": "UTF-8 TXT/JSON replies or teaching WAV/MP3.",
+                "description": "UTF-8 TXT/JSON, WAV/MP3 or ZIP.",
             },
             "sourceOccurredAt": {
                 "anyOf": [

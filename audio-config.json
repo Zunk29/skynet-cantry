@@ -1,8 +1,5 @@
 {
   "data_dir": ".local/audio",
-  "vosk_model": ".local/models/vosk-model-small-ru-0.22",
-  "device": null,
-  "shift_id": null,
   "start_phrases": [
     "добрый день",
     "добрый вечер",
@@ -11,17 +8,11 @@
   "end_phrases": [
     "до свидания"
   ],
-  "pre_roll_seconds": 5.0,
-  "closing_silence_seconds": 3.0,
-  "silence_timeout_seconds": 90.0,
-  "max_duration_seconds": 1800.0,
-  "vad_mode": 2,
   "stt_url": "http://127.0.0.1:9000",
   "stt_timeout_seconds": 1800.0,
   "speaker_threshold": 0.55,
   "speaker_margin": 0.1,
   "min_identity_speech_seconds": 5.0,
   "retry_seconds": 60.0,
-  "max_attempts": 5,
-  "farewell_tail_seconds": 5.0
+  "max_attempts": 5
 }

@@ -20,6 +20,5 @@ elif [[ $# != 0 ]]; then
     exit 2
 fi
 
-export SIGNAL_MICROPHONE_CONTROL=0
 "${compose[@]}" up --detach --wait db
-"${compose[@]}" up --build --detach db-init viewer api stt worker
+"${compose[@]}" up --build --detach db-init api stt worker

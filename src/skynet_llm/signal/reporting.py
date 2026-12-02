@@ -45,7 +45,7 @@ def build_overview(
         scope=scope.model_copy(deep=True),
         period=period.model_copy(deep=True),
         as_of=as_of,
-        source="demo",
+        source="production",
         sales=commercial.sales,
         losses=commercial.losses,
         existing_client_topics=calculate_topics(dialogues, inputs),

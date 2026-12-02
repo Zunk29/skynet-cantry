@@ -171,7 +171,7 @@ class SummaryService:
                     else None,
                     period_start=start,
                     period_end=end,
-                    model_name="deterministic-demo",
+                    model_name="deterministic-signal",
                     prompt_version="signal-summary-code-v2",
                     created_at=aware_utc(self.clock.now()),
                 )

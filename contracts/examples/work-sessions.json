@@ -1,6 +1,0 @@
-{
-  "items": [
-    {"id": "402", "managerId": "1", "managerName": "Учебный менеджер 1", "locationId": "23", "locationName": "Озёрки", "mobileOfficeId": "mobile-north-01", "startedAt": "2026-11-29T07:00:00Z", "endedAt": null, "assignmentId": "assignment-1", "dispatchId": "dispatch-1", "teamId": "team-1"}
-  ],
-  "nextCursor": null
-}

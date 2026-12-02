@@ -1,48 +1,39 @@
-"""Local Signal HTTP composition root. Domain rules remain in Python services."""
+"""Signal server API. Domain rules remain in Python services."""
 
 from __future__ import annotations
 
 import re
-from argparse import ArgumentParser
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
-from pathlib import Path
 from typing import Annotated, TypeVar, cast
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
-from pydantic import BeforeValidator, ValidationError
+from pydantic import UUID4, AwareDatetime, BeforeValidator, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from ..transport import configured_transport
 from . import dto
-from .analysis import AnalysisAdapter, TeachingAnalysisAdapter
-from .catalog import (
-    SESSION_COOKIE,
-    AccessPolicy,
-    Account,
-    CatalogService,
-    DemoSessionService,
-)
-from .clock import FrozenClock
-from .demo_audio import TeachingTranscriptionAdapter
-from .errors import AppError
-from .fixtures import DemoData, create_demo_data
+from .catalog import SESSION_COOKIE, AccessPolicy, Account, CatalogService
+from .clock import SystemClock
+from .durable_imports import DurableImportService
+from .errors import AppError, forbidden
 from .http_support import (
     CursorPager,
     RequestBoundary,
     error_response,
     install_error_handlers,
-    replace_session,
     request_id,
 )
-from .import_sources import ImportSourceError, TranscriptionAdapter
-from .imports import ImportService
+from .import_sources import ImportSourceError
 from .ports import Clock
+from .production import ProductionData, mount_runtime
+from .production_auth import ProductionAuth
 from .queries import CollectionQueries, DialogueQueries
+from .real_adapters import ProductionAnalysisAdapter, STTTranscriber
 from .report_service import ReportsService
-from .spa import mount_frontend
 from .summaries import SummaryService
 from .work import WorkSessionService
 
@@ -81,12 +72,10 @@ def report_query(
 
 @dataclass(frozen=True)
 class Settings:
-    max_upload_bytes: int = 20 * 1024 * 1024
+    max_upload_bytes: int = 64 * 1024 * 1024
     allowed_origins: tuple[str, ...] = (
         "http://127.0.0.1:8787",
         "http://localhost:8787",
-        "http://127.0.0.1:5173",
-        "http://localhost:5173",
     )
 
     def __post_init__(self) -> None:
@@ -96,16 +85,16 @@ class Settings:
 
 @dataclass
 class Services:
-    data: DemoData
+    data: ProductionData
     clock: Clock
-    auth: DemoSessionService
+    auth: ProductionAuth
     policy: AccessPolicy
     catalog: CatalogService
     work: WorkSessionService
     collections: CollectionQueries
     dialogues: DialogueQueries
     pager: CursorPager
-    imports: ImportService
+    imports: DurableImportService
     reports: ReportsService
     summaries: SummaryService
 
@@ -119,41 +108,24 @@ CurrentAccount = Annotated[Account, Depends(current_account)]
 
 
 def create_services(
-    data: DemoData,
+    data: ProductionData,
     clock: Clock,
     *,
-    max_upload_bytes: int = 20 * 1024 * 1024,
-    production: bool = False,
+    max_upload_bytes: int,
 ) -> Services:
     repository = data.repository
     policy = AccessPolicy(repository, data.catalog)
     catalog = CatalogService(repository, data.catalog, policy)
     work = WorkSessionService(repository, data.catalog, policy, clock)
-    importer: type[ImportService]
-    analysis_adapter: AnalysisAdapter
-    transcriber: TranscriptionAdapter
-    if production:
-        from skynet_llm.transport import configured_transport
-
-        from .durable_imports import DurableImportService
-        from .real_adapters import ProductionAnalysisAdapter, STTTranscriber
-
-        importer = DurableImportService
-        analysis_adapter = ProductionAnalysisAdapter(configured_transport())
-        transcriber = STTTranscriber()
-    else:
-        importer = ImportService
-        analysis_adapter = TeachingAnalysisAdapter()
-        transcriber = TeachingTranscriptionAdapter()
-    imports = importer(
+    imports = DurableImportService(
         repository,
         policy,
         clock,
-        analysis_adapter,
-        transcriber,
+        ProductionAnalysisAdapter(configured_transport()),
+        STTTranscriber(),
         max_upload_bytes=max_upload_bytes,
-        analysis_timeout=600.0 if production else 30.0,
-        transcription_timeout=1800.0 if production else 30.0,
+        analysis_timeout=600.0,
+        transcription_timeout=1800.0,
     )
 
     def attributes():
@@ -182,18 +154,11 @@ def create_services(
         extra_attributes=imports.attributes,
         dialogue_item=dialogues.item,
         analysis_state=imports.status_for_dialogue,
-        source="production" if production else "demo",
     )
-    if production:
-        from .production_auth import ProductionAuth
-
-        auth: DemoSessionService = ProductionAuth(repository, clock)
-    else:
-        auth = DemoSessionService(repository, data.accounts)
     return Services(
         data=data,
         clock=clock,
-        auth=auth,
+        auth=ProductionAuth(repository, clock),
         policy=policy,
         catalog=catalog,
         work=work,
@@ -210,33 +175,20 @@ def create_services(
 
 def create_app(
     *,
-    data: DemoData | None = None,
+    data: ProductionData,
     clock: Clock | None = None,
     settings: Settings | None = None,
-    frontend_directory: Path | None = None,
-    seed_demo: bool = False,
-    production: bool = False,
 ) -> FastAPI:
-    """Explicit data is never seeded; CLI opts into validated teaching analyses."""
     config = settings or Settings()
     services = create_services(
-        data or create_demo_data(),
-        clock or FrozenClock(),
+        data,
+        clock or SystemClock(),
         max_upload_bytes=config.max_upload_bytes,
-        production=production,
     )
-    if seed_demo and data is None:
-        from .bootstrap import seed_demo_analyses
-
-        seed_demo_analyses(services)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        if production:
-            from .durable_imports import DurableImportService
-
-            assert isinstance(services.imports, DurableImportService)
-            services.imports.resume()
+        services.imports.resume()
         try:
             yield
         finally:
@@ -307,35 +259,7 @@ def create_app(
 
     @app.get("/health", include_in_schema=False)
     def health():
-        return {"status": "ok", "source": "production" if production else "demo"}
-
-    @app.get(
-        "/api/v2/demo/accounts",
-        response_model=dto.DemoAccountList,
-        operation_id="listDemoAccounts",
-    )
-    def accounts(request: Request, cursor: str | None = None, limit: Limit = 50):
-        if production:
-            raise AppError(404, dto.ErrorCode.NOT_FOUND, "Объект не найден")
-        return paginate(
-            services.auth.accounts(),
-            request,
-            cursor=cursor,
-            limit=limit,
-            identity="public-demo-accounts",
-        )
-
-    @app.post(
-        "/api/v2/demo/session",
-        response_model=dto.Me,
-        operation_id="createDemoSession",
-    )
-    def sign_in(body: dto.DemoSessionRequest, request: Request, response: Response):
-        if production:
-            raise AppError(404, dto.ErrorCode.NOT_FOUND, "Объект не найден")
-        token, me = services.auth.create(body.account_id)
-        replace_session(services.auth, request, response, token)
-        return me
+        return {"status": "ok", "source": "production"}
 
     @app.get("/api/v2/me", response_model=dto.Me, operation_id="getMe")
     def me(request: Request):
@@ -685,6 +609,50 @@ def create_app(
         )
 
     @app.post(
+        "/api/v2/me/work-sessions/{id}/recordings",
+        response_model=dto.ImportJob,
+        status_code=202,
+        operation_id="uploadMyRecording",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "audio/wav": {"schema": {"type": "string", "format": "binary"}},
+                },
+            }
+        },
+    )
+    async def upload_recording(
+        id: dto.BigIntId,
+        request: Request,
+        account: CurrentAccount,
+        idempotency_key: UUID4 = Header(alias="Idempotency-Key"),
+        source_at: AwareDatetime = Query(alias="sourceOccurredAt"),
+    ):
+        if account.role != dto.Role.MANAGER:
+            raise forbidden()
+        services.policy.session(account, id)
+        media_type = (
+            request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        )
+        if media_type != "audio/wav":
+            raise AppError(415, dto.ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Нужен audio/wav")
+        content = await request.body()
+        job = await run_in_threadpool(
+            services.imports.create,
+            account,
+            id,
+            "recording.wav",
+            content,
+            str(idempotency_key),
+            source_at,
+            client_recording=True,
+        )
+        if job.status == dto.ImportStatus.QUEUED:
+            services.imports.schedule(job.id)
+        return job
+
+    @app.post(
         "/api/v2/imports",
         response_model=dto.ImportJob,
         status_code=202,
@@ -761,35 +729,5 @@ def create_app(
     ):
         return services.summaries.finalize_weekly(account, id, weekStart)
 
-    from .production import mount_runtime
-
-    mount_runtime(app, services, current_account, enabled=production)
-    if frontend_directory is not None:
-        mount_frontend(app, frontend_directory)
+    mount_runtime(app, services, current_account)
     return app
-
-
-def main() -> None:
-    import uvicorn
-
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8787)
-    parser.add_argument("--frontend", type=Path, default=None)
-    args = parser.parse_args()
-    app = create_app(
-        seed_demo=True,
-        frontend_directory=args.frontend,
-        settings=Settings(
-            allowed_origins=(
-                f"http://127.0.0.1:{args.port}",
-                f"http://localhost:{args.port}",
-                "http://127.0.0.1:5173",
-                "http://localhost:5173",
-            )
-        ),
-    )
-    uvicorn.run(app, host="127.0.0.1", port=args.port)
-
-
-if __name__ == "__main__":
-    main()

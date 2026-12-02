@@ -1,7 +1,6 @@
-"""Composition of the real analyzer, PostgreSQL, audio service and Signal UI."""
+"""PostgreSQL composition and endpoints for account and shift management."""
 
 import os
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import create_engine
@@ -9,8 +8,8 @@ from sqlalchemy import create_engine
 from skynet_llm.db import Base
 
 from . import dto
-from .catalog import SESSION_COOKIE, DemoCatalog
-from .clock import SystemClock, work_date
+from .catalog import SESSION_COOKIE, ScheduleCatalog
+from .clock import work_date
 from .domain import LocationRecord, ManagerRecord, WorkSessionRecord
 from .errors import AppError, forbidden, not_found
 from .http_support import replace_session
@@ -39,7 +38,7 @@ class ProductionData:
                     )
                 )
         snap = repository.snapshot()
-        self.catalog = DemoCatalog(
+        self.catalog = ScheduleCatalog(
             repository,
             teams=[],
             memberships=[],
@@ -52,7 +51,6 @@ class ProductionData:
             | {"office-1": "Мобильный офис"},
             version="live-catalog-1",
         )
-        self.accounts = ()
 
     @property
     def sources(self):
@@ -89,19 +87,12 @@ class RuntimeWork:
         self.clock = services.clock
 
     def context(self, account):
-        from . import microphone
-
         snap = self.repository.snapshot()
         sessions = self.policy.allowed_sessions(account, snap)
         managers = {s.manager_id for s in sessions} | {account.manager_id}
         locations = {s.location_id for s in sessions}
         return {
             "mode": "production",
-            "microphone": (
-                microphone.status(manager_session_ids={s.id for s in sessions})
-                if os.getenv("SIGNAL_MICROPHONE_CONTROL") == "1"
-                else None
-            ),
             "managers": [
                 {"id": m.id, "name": m.name, "isActive": m.is_active}
                 for m in snap.managers.values()
@@ -131,8 +122,6 @@ class RuntimeWork:
         }
 
     def start(self, account, body: dto.StartSession):
-        from . import microphone
-
         repo = self.repository
         with repo.atomic():
             snap = repo.snapshot()
@@ -179,8 +168,6 @@ class RuntimeWork:
                         dto.ErrorCode.CONFLICT,
                         "Сначала завершите предыдущую смену",
                     )
-                if os.getenv("SIGNAL_MICROPHONE_CONTROL") == "1":
-                    microphone.start(existing, manager)
                 return {"id": existing.id, "existing": True}
             location = next(
                 (
@@ -214,14 +201,10 @@ class RuntimeWork:
                 started_at=self.clock.now(),
             )
             repo.insert(session)
-            if os.getenv("SIGNAL_MICROPHONE_CONTROL") == "1":
-                microphone.start(session, manager)
             self.catalog._offices[body.mobile_office_id] = body.mobile_office_id
             return {"id": session.id, "existing": False}
 
     def close(self, account, session_id: str):
-        from . import microphone
-
         repo = self.repository
         with repo.atomic():
             session = self.policy.session(account, session_id)
@@ -231,17 +214,11 @@ class RuntimeWork:
                         {**session.model_dump(), "ended_at": self.clock.now()}
                     )
                 )
-            if os.getenv("SIGNAL_MICROPHONE_CONTROL") == "1":
-                microphone.stop(session_id)
         return {"id": session_id, "closed": True}
 
 
-def mount_runtime(app, services, current_account, *, enabled=True):
-    def require_production():
-        if not enabled:
-            raise not_found()
-
-    router = APIRouter(dependencies=[Depends(require_production)])
+def mount_runtime(app, services, current_account):
+    router = APIRouter()
     work = RuntimeWork(services)
 
     @router.post("/api/v2/login", response_model=dto.Me, operation_id="login")
@@ -314,17 +291,14 @@ def main():
     Base.metadata.create_all(engine)
     repository = SQLRepository(engine)
     data = ProductionData(repository)
-    app = create_app(
-        data=data,
-        clock=SystemClock(),
-        production=True,
-        settings=Settings(max_upload_bytes=64 * 1024 * 1024),
-        frontend_directory=Path(os.getenv("FRONTEND_DIR", "frontend/dist")),
-    )
+    origin = os.getenv("SIGNAL_PUBLIC_ORIGIN")
+    settings = Settings(allowed_origins=(origin,)) if origin else Settings()
+    app = create_app(data=data, settings=settings)
     uvicorn.run(
         app,
         host=os.getenv("SIGNAL_HOST", "127.0.0.1"),
         port=int(os.getenv("SIGNAL_PORT", "8787")),
+        forwarded_allow_ips=os.getenv("SIGNAL_FORWARDED_ALLOW_IPS", "127.0.0.1"),
     )
 
 

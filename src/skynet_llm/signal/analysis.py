@@ -1,11 +1,9 @@
-"""Validated analysis boundary and explicitly opt-in core/teaching adapters."""
+"""Validated boundary between Signal and the analysis engine."""
 
 from __future__ import annotations
 
 import re
-from copy import deepcopy
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Literal, Protocol, cast
@@ -18,10 +16,9 @@ from skynet_llm.contracts import (
     NotSubmitted,
     Submitted,
 )
-from skynet_llm.presentation import TxtAnalysis, project_checklist, visit_facts
+from skynet_llm.presentation import TxtAnalysis
 from skynet_llm.prompts import PROMPT_VERSION
 from skynet_llm.transport import ModelTransport
-from skynet_llm.viewer import load_examples
 
 from .dto import (
     Category,
@@ -39,16 +36,11 @@ from .dto import (
     VerificationState,
 )
 from .import_sources import (
-    ImportSourceError,
     ParsedSegment,
     canonical_transcript,
     transcript_to_txt,
     validate_classification,
 )
-
-DEMO_MODEL = "signal-teaching-analysis-v1"
-UNMATCHED_MODEL = "signal-demo-unmatched-v1"
-DEMO_PROMPT = "signal-teaching-replay-v1"
 
 
 @dataclass(frozen=True)
@@ -381,98 +373,4 @@ class LocalAnalysisAdapter:
             expected_snapshot=config,
             expected_model_id=self.transport.model_id,
             expected_prompt_version=PROMPT_VERSION,
-        )
-
-
-class TeachingAnalysisAdapter:
-    """Exact whole-transcript replay; never infer a grade for unfamiliar input."""
-
-    def __init__(self) -> None:
-        self._examples: dict[str, tuple[str, dict[str, Any]]] = {}
-        for example in load_examples():
-            payload = example["payload"]
-            # Validate fixtures too, including all links and display suppression.
-            report = TxtAnalysis.from_payload(payload)
-            key = canonical_transcript(report.result.transcript)
-            self._examples[key] = (example["id"], deepcopy(payload))
-
-    def analyze(
-        self,
-        segment: ParsedSegment,
-        *,
-        visit_id: str,
-        shift_id: str,
-        checklist_version: str | None = None,
-    ) -> ValidatedAnalysisProjection:
-        key = canonical_transcript(segment.normalized_transcript)
-        match = self._examples.get(key)
-        if match and (
-            checklist_version is None
-            or match[1]["result"]["checklist_config"]["version"] == checklist_version
-        ):
-            example_id, source = match
-            payload = deepcopy(source)
-            original = {
-                name: payload["result"][name]
-                for name in ("model_id", "prompt_version", "transcript_id")
-            }
-            payload["result"].update(
-                visit_id=visit_id,
-                shift_id=shift_id,
-                model_id=DEMO_MODEL,
-                prompt_version=DEMO_PROMPT,
-                transcript=segment.normalized_transcript.model_dump(mode="json"),
-                transcript_id=sha256(key.encode()).hexdigest(),
-            )
-            payload["source_coverage"] = segment.source_coverage.value
-            payload["audit"] = {
-                "teaching": {
-                    "example_id": example_id,
-                    "mode": "exact_full_transcript_replay",
-                    "original_metadata": original,
-                }
-            }
-        else:
-            try:
-                config = load_checklist(DEFAULT_CONFIG, checklist_version)
-            except (ValueError, KeyError):
-                raise ImportSourceError(
-                    422, "unknown_checklist", "Неизвестная версия методички."
-                ) from None
-            card: dict[str, Any] = {
-                "schema_version": "skynet.visit-result.v4",
-                "visit_id": visit_id,
-                "shift_id": shift_id,
-                "transcript_id": sha256(key.encode()).hexdigest(),
-                "model_id": UNMATCHED_MODEL,
-                "prompt_version": DEMO_PROMPT,
-                "checklist_config": config.model_dump(mode="json"),
-                "transcript": segment.normalized_transcript.model_dump(mode="json"),
-                "routing": None,
-                "review": None,
-                "status": "needs_review",
-                "coverage_verification": "not_verified",
-                "tariff_verification": "not_verified",
-            }
-            payload = {
-                "schema_version": "skynet.txt-analysis.v1",
-                "source_coverage": segment.source_coverage.value,
-                "result": card,
-                "audit": {
-                    "teaching": {"mode": "unmatched", "inference_performed": False}
-                },
-            }
-        card = payload["result"]
-        payload["visit_facts"] = visit_facts(card)
-        display, flags = project_checklist(card, payload["source_coverage"])
-        payload["checklist_for_display"] = display
-        payload["coaching_flags"] = flags
-        return validate_analysis_projection(
-            payload,
-            segment,
-            visit_id=visit_id,
-            shift_id=shift_id,
-            expected_model_id=card["model_id"],
-            expected_prompt_version=DEMO_PROMPT,
-            demo=True,
         )

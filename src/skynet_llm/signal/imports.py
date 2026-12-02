@@ -54,6 +54,7 @@ TERMINAL = {
     dto.ImportStatus.PARTIAL,
     dto.ImportStatus.FAILED,
 }
+RECORDING_KEY_PREFIX = "recording:"
 
 
 @dataclass
@@ -79,6 +80,7 @@ class ImportJobState:
     parse_errors: list[dto.ImportSegmentError] = field(default_factory=list)
     status: dto.ImportStatus = dto.ImportStatus.QUEUED
     running: bool = False
+    client_recording: bool = False
 
 
 @dataclass(frozen=True)
@@ -260,17 +262,29 @@ class ImportService:
         source_occurred_at: datetime | str | None = None,
         *,
         archive_mode: str = "text",
+        client_recording: bool = False,
     ) -> dto.ImportJob:
-        self.policy.require_supervisor(account)
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            raise AppError(
+                422, dto.ErrorCode.INVALID_CONTENT, "Нужен ключ повторяемости"
+            )
+        if client_recording:
+            if account.role != dto.Role.MANAGER:
+                raise forbidden()
+            idempotency_key = (
+                f"{RECORDING_KEY_PREFIX}{account.manager_id}:{idempotency_key}"
+            )
+        else:
+            self.policy.require_supervisor(account)
+            if idempotency_key.startswith(RECORDING_KEY_PREFIX):
+                raise AppError(
+                    422, dto.ErrorCode.INVALID_CONTENT, "Недопустимый ключ импорта"
+                )
         with self.store.lock:
             self.policy.session(account, work_session_id)
         if len(data) > self.max_upload_bytes:
             raise AppError(
                 413, dto.ErrorCode.PAYLOAD_TOO_LARGE, "Файл превышает допустимый размер"
-            )
-        if not isinstance(idempotency_key, str) or not idempotency_key.strip():
-            raise AppError(
-                422, dto.ErrorCode.INVALID_CONTENT, "Нужен ключ повторяемости"
             )
         try:
             idempotency_key.encode("utf-8")
@@ -318,7 +332,17 @@ class ImportService:
             existing = self._existing(account, idempotency_key, fingerprint)
             if existing is not None:
                 return self._dto(existing)
-            self._open_session(account, work_session_id)
+            session = self._open_session(account, work_session_id)
+            if client_recording and (
+                occurred is None
+                or not session.started_at
+                <= occurred
+                < day_bounds(work_date(session.started_at))[1]
+                or occurred > aware_utc(self.clock.now())
+            ):
+                raise AppError(
+                    422, dto.ErrorCode.INVALID_CONTENT, "Время записи вне смены"
+                )
             if self._closed:
                 raise AppError(
                     503, dto.ErrorCode.SOURCE_UNAVAILABLE, "Импорт остановлен"
@@ -340,6 +364,7 @@ class ImportService:
                 occurred,
                 fingerprint,
                 archive_mode if is_archive else None,
+                client_recording,
             )
         finally:
             with self.store.condition:
@@ -357,6 +382,7 @@ class ImportService:
         occurred,
         fingerprint,
         archive_mode,
+        client_recording,
     ) -> dto.ImportJob:
         try:
             if archive_mode is not None:
@@ -373,6 +399,7 @@ class ImportService:
                 self._transcriber,
                 max_bytes=self.max_upload_bytes,
                 max_segments=self.max_segments,
+                recording_key=idempotency_key if client_recording else None,
             )
         except ImportSourceError as error:
             code = {
@@ -381,7 +408,6 @@ class ImportService:
             }.get(error.status, dto.ErrorCode.INVALID_CONTENT)
             raise AppError(error.status, code, error.message) from None
         with self._admission_transaction():
-            self.policy.require_supervisor(account)
             self.policy.session(account, work_session_id)
             existing = self._existing(account, idempotency_key, fingerprint)
             if existing is not None:
@@ -458,6 +484,7 @@ class ImportService:
                 detected_segments=parsed.detected_segments,
                 segments=states,
                 parse_errors=errors,
+                client_recording=client_recording,
             )
             # A real source row proves a strict upper bound for every pending
             # segment. Under this same atomic lock, close can succeed only at
@@ -484,9 +511,10 @@ class ImportService:
             yield
 
     def _authorized_job(self, account: Account, job_id: str) -> ImportJobState:
-        self.policy.require_supervisor(account)
         entry = self.store._jobs.get(job_id)
-        if entry is None:
+        if entry is None or (
+            account.role == dto.Role.MANAGER and not entry.client_recording
+        ):
             raise not_found()
         self.policy.session(account, entry.work_session_id)
         return entry
@@ -498,6 +526,7 @@ class ImportService:
     def retry(
         self, account: Account, job_id: str, *, refine_needs_review: bool = False
     ) -> dto.ImportJob:
+        self.policy.require_supervisor(account)
         with self.store.lock:
             entry = self._authorized_job(account, job_id)
             if entry.running or entry.status in {

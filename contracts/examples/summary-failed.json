@@ -1,6 +1,0 @@
-{
-  "id": "104", "type": "location_weekly", "managerId": null, "locationId": "23",
-  "periodStart": "2026-11-15T21:00:00Z", "periodEnd": "2026-11-22T21:00:00Z",
-  "status": "failed", "completedAt": null, "dailySummary": null, "weeklySummary": null,
-  "errorMessage": "Не удалось подготовить итог. Повторите запрос."
-}

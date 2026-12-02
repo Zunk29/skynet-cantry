@@ -1,4 +1,4 @@
-"""Versioned schedule, server-owned demo identities and session-scoped access."""
+"""Versioned schedule and session-scoped access."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import date
-from secrets import token_urlsafe
 from types import MappingProxyType
 
 from pydantic import model_validator
@@ -95,7 +94,7 @@ class CatalogSnapshot:
     mobile_offices: Mapping[str, str]
 
 
-class DemoCatalog:
+class ScheduleCatalog:
     def __init__(
         self,
         repository: Repository,
@@ -105,7 +104,7 @@ class DemoCatalog:
         dispatches: Sequence[DispatchRecord],
         assignments: Sequence[AssignmentRecord],
         mobile_offices: Mapping[str, str],
-        version: str = "demo-schedule-1",
+        version: str = "schedule-1",
         available: bool = True,
     ):
         self.repository = repository
@@ -152,9 +151,7 @@ class DemoCatalog:
                 self._assignments, self._dispatches = before
                 raise
 
-    def validate(
-        self, snapshot: RepositorySnapshot, *, demo_shape: bool = False
-    ) -> None:
+    def validate(self, snapshot: RepositorySnapshot) -> None:
         catalog = self.snapshot()
         if not catalog.version.strip():
             raise ValueError("Catalog version required")
@@ -218,12 +215,6 @@ class DemoCatalog:
             for a in catalog.assignments.values()
         ):
             raise ValueError("Unknown assignment dispatch")
-        if demo_shape:
-            if len(catalog.teams) != 6:
-                raise ValueError("Demo requires six teams")
-            for team in catalog.teams.values():
-                if len([m for m in catalog.memberships if m.team_id == team.id]) != 4:
-                    raise ValueError("Demo requires four members per team")
 
     def replace_schedule(
         self,
@@ -240,7 +231,7 @@ class DemoCatalog:
 
 
 class AccessPolicy:
-    def __init__(self, repository: Repository, catalog: DemoCatalog):
+    def __init__(self, repository: Repository, catalog: ScheduleCatalog):
         self.repository = repository
         self.catalog = catalog
 
@@ -425,74 +416,9 @@ class AccessPolicy:
         return tuple(result.values())
 
 
-class DemoSessionService:
-    """Token is returned only to the HTTP cookie adapter, never inside public DTOs."""
-
-    def __init__(self, repository: Repository, accounts: Sequence[Account]):
-        self.repository = repository
-        self._accounts = {a.id: deepcopy(a) for a in accounts}
-        if len(self._accounts) != len(accounts):
-            raise ValueError("Duplicate account")
-        self._sessions: dict[str, str] = {}
-
-    def accounts(self) -> dto.DemoAccountList:
-        return dto.DemoAccountList(
-            items=[
-                dto.DemoAccount(
-                    id=a.id, name=a.name, role=a.role, manager_id=a.manager_id
-                )
-                for a in self._accounts.values()
-            ],
-            next_cursor=None,
-        )
-
-    def create(
-        self, account_id: str, password: str | None = None
-    ) -> tuple[str, dto.Me]:
-        with self.repository.lock:
-            account = self._accounts.get(account_id)
-            if account is None:
-                raise not_found()
-            self._check_active(account)
-            token = token_urlsafe(32)
-            self._sessions[token] = account.id
-            return token, self._me(account)
-
-    def _check_active(self, account: Account) -> None:
-        if account.manager_id is not None:
-            manager = self.repository.snapshot().managers.get(account.manager_id)
-            if manager is None or not manager.is_active:
-                raise forbidden()
-
-    def resolve(self, token: str | None) -> Account:
-        with self.repository.lock:
-            account_id = self._sessions.get(token or "")
-            if account_id is None:
-                raise AppError(401, dto.ErrorCode.UNAUTHENTICATED, "Требуется вход")
-            account = self._accounts[account_id]
-            self._check_active(account)
-            return deepcopy(account)
-
-    def me(self, token: str | None) -> dto.Me:
-        return self._me(self.resolve(token))
-
-    @staticmethod
-    def _me(account: Account) -> dto.Me:
-        return dto.Me(
-            account_id=account.id,
-            name=account.name,
-            role=account.role,
-            manager_id=account.manager_id,
-        )
-
-    def revoke(self, token: str) -> None:
-        with self.repository.lock:
-            self._sessions.pop(token, None)
-
-
 class CatalogService:
     def __init__(
-        self, repository: Repository, catalog: DemoCatalog, policy: AccessPolicy
+        self, repository: Repository, catalog: ScheduleCatalog, policy: AccessPolicy
     ):
         self.repository = repository
         self.catalog = catalog
