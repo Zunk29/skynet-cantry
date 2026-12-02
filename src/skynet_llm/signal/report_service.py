@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 
 from . import dto, metrics
-from .catalog import AccessPolicy, Account, CatalogSnapshot, DemoCatalog
+from .catalog import AccessPolicy, Account, CatalogSnapshot, ScheduleCatalog
 from .clock import Clock, aware_utc, work_date
 from .domain import DialogueRecord, WorkSessionRecord
 from .errors import AppError, forbidden, not_found
@@ -24,7 +24,7 @@ class ReportsService:
     def __init__(
         self,
         repo: Repository,
-        catalog: DemoCatalog,
+        catalog: ScheduleCatalog,
         policy: AccessPolicy,
         clock: Clock,
         sources: CommercialSources | Callable[[], CommercialSources],
@@ -34,7 +34,6 @@ class ReportsService:
         analysis_state: AnalysisState | None = None,
         confirmed_rubrics: frozenset[str] = frozenset({"consultation-4"}),
         criterion_mapping: tuple[metrics.CriterionMapping, ...] = (),
-        source: str = "demo",
     ) -> None:
         self.repo, self.catalog, self.policy, self.clock = repo, catalog, policy, clock
         self.sources = sources
@@ -43,7 +42,6 @@ class ReportsService:
         self.analysis_state = analysis_state
         self.confirmed_rubrics = confirmed_rubrics
         self.criterion_mapping = criterion_mapping
-        self.source = source
 
     def inputs_for(
         self,
@@ -229,7 +227,7 @@ class ReportsService:
         """Trusted summary adapter: supplied detached snapshot, all sessions rechecked."""
         return build_overview(
             scope, period, as_of, self.inputs_for(account, snap, sessions)
-        ).model_copy(update={"source": self.source})
+        )
 
     def _period(
         self, query: dto.DateRangeQuery, sessions: Sequence[WorkSessionRecord]

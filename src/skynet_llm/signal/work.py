@@ -3,7 +3,7 @@
 from datetime import date
 
 from . import dto
-from .catalog import AccessPolicy, Account, DemoCatalog
+from .catalog import AccessPolicy, Account, ScheduleCatalog
 from .clock import Clock, aware_utc, work_date
 from .domain import WorkSessionRecord
 from .errors import AppError, conflict, forbidden, not_found
@@ -25,7 +25,7 @@ class WorkSessionService:
     def __init__(
         self,
         repository: Repository,
-        catalog: DemoCatalog,
+        catalog: ScheduleCatalog,
         policy: AccessPolicy,
         clock: Clock,
     ):

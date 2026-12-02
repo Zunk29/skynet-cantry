@@ -1,11 +1,4 @@
 # syntax=docker/dockerfile:1.7
-FROM node:22-bookworm-slim AS frontend
-WORKDIR /ui
-COPY frontend/package.json frontend/package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
-COPY frontend/ ./
-RUN npm run build
-
 FROM python:3.12-slim-bookworm AS app-deps
 
 ENV PYTHONUNBUFFERED=1 \
@@ -29,10 +22,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 FROM app-deps AS stt-deps
 ARG PYTORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg libgomp1 libportaudio2 \
+    && apt-get install -y --no-install-recommends ffmpeg libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/root/.cache/pip \
-    python -c "import tomllib,pathlib; p=tomllib.loads(pathlib.Path('/tmp/project/pyproject.toml').read_text()); e=p['project']['optional-dependencies']; pathlib.Path('/tmp/torch-requirements.txt').write_text('\n'.join(r for r in e['stt'] if r.startswith(('torch==', 'torchaudio==')))); pathlib.Path('/tmp/stt-requirements.txt').write_text('\n'.join(e['audio'] + e['stt']))" \
+    python -c "import tomllib,pathlib; p=tomllib.loads(pathlib.Path('/tmp/project/pyproject.toml').read_text()); stt=p['project']['optional-dependencies']['stt']; pathlib.Path('/tmp/torch-requirements.txt').write_text('\n'.join(r for r in stt if r.startswith(('torch==', 'torchaudio==')))); pathlib.Path('/tmp/stt-requirements.txt').write_text('\n'.join(stt))" \
     && pip install --index-url "$PYTORCH_INDEX_URL" -r /tmp/torch-requirements.txt \
     && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/stt-requirements.txt \
     && pip check
@@ -43,21 +36,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -c "import tomllib,pathlib; p=tomllib.loads(pathlib.Path('/tmp/project/pyproject.toml').read_text()); pathlib.Path('/tmp/signal-requirements.txt').write_text('\n'.join(p['project']['optional-dependencies']['signal']))" \
     && pip install -r /tmp/signal-requirements.txt
-COPY --from=frontend /ui/dist ./frontend/dist
 COPY src ./src
-COPY scripts/init_database.py scripts/download_vosk.py ./scripts/
-COPY examples ./examples
+COPY scripts/init_database.py ./scripts/
 COPY audio-config.json pyproject.toml ./
 RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps .
 USER skynet
-EXPOSE 8766 8787
-CMD ["skynet-citations", "--host", "0.0.0.0", "--port", "8766"]
+EXPOSE 8787
+CMD ["skynet-signal"]
 
 FROM stt-deps AS stt
 COPY src ./src
-COPY scripts/init_database.py scripts/download_vosk.py ./scripts/
-COPY examples ./examples
-COPY audio-config.json pyproject.toml ./
+COPY pyproject.toml ./
 RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps .
 USER skynet
 EXPOSE 9000

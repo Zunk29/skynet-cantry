@@ -1,12 +1,10 @@
 """Aware clocks and half-open Moscow calendar intervals."""
 
 from datetime import UTC, date, datetime, time, timedelta
-from threading import RLock
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
 MOSCOW = ZoneInfo("Europe/Moscow")
-DEMO_NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
 
 
 def aware_utc(value: datetime) -> datetime:
@@ -36,22 +34,3 @@ class Clock(Protocol):
 class SystemClock:
     def now(self) -> datetime:
         return datetime.now(UTC)
-
-
-class FrozenClock:
-    def __init__(self, value: datetime = DEMO_NOW):
-        self._lock = RLock()
-        self._value = aware_utc(value)
-
-    def now(self) -> datetime:
-        with self._lock:
-            return self._value
-
-    def set(self, value: datetime) -> None:
-        with self._lock:
-            self._value = aware_utc(value)
-
-    def advance(self, delta: timedelta) -> datetime:
-        with self._lock:
-            self._value += delta
-            return self._value

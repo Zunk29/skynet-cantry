@@ -1,6 +1,0 @@
-{
-  "items": [
-    {"dialogueId": "188", "eventAt": "2026-11-29T07:30:00Z", "reasonCode": "price", "reasonSource": "analysis", "quote": {"replyId": "R002", "role": "visitor", "text": "Спасибо, пока не буду подключать: для меня дорого."}}
-  ],
-  "nextCursor": null, "coverage": "complete", "reasonCode": null
-}

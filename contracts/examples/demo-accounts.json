@@ -1,7 +1,0 @@
-{
-  "items": [
-    {"id": "supervisor", "name": "Учебный руководитель", "role": "supervisor", "managerId": null},
-    {"id": "manager-1", "name": "Учебный менеджер 1", "role": "manager", "managerId": "1"}
-  ],
-  "nextCursor": "demo-page-2"
-}

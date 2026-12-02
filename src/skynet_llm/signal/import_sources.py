@@ -46,7 +46,6 @@ class TranscriptionResult:
     transcript: Transcript
     source_coverage: SourceCoverage = SourceCoverage.UNKNOWN
     model_id: str = "configured-transcription"
-    synthetic: bool = False
 
 
 class TranscriptionAdapter(Protocol):
@@ -176,19 +175,6 @@ class _Visit(BaseModel):
     sourceCoverage: str | None = None
 
 
-def _fixture_coverage(transcript: Transcript) -> SourceCoverage:
-    # Bundled reports are teaching inputs, not model answers to arbitrary text.
-    from skynet_llm.viewer import load_examples
-
-    key = canonical_transcript(transcript)
-    for example in load_examples():
-        payload = example["payload"]
-        fixture = Transcript.model_validate(payload["result"]["transcript"])
-        if canonical_transcript(fixture) == key:
-            return SourceCoverage(payload["source_coverage"])
-    return SourceCoverage.UNKNOWN
-
-
 def _parse_visit(
     raw: object, source_id: str, fallback_time: object, *, multi: bool
 ) -> ParsedSegment:
@@ -237,7 +223,7 @@ def _parse_visit(
         coverage = (
             SourceCoverage(visit.sourceCoverage)
             if visit.sourceCoverage is not None
-            else _fixture_coverage(transcript)
+            else SourceCoverage.UNKNOWN
         )
     except ValueError:
         raise ImportSourceError(
@@ -258,7 +244,7 @@ def _parse_visit(
     )
 
 
-def _validate_wav(data: bytes) -> None:
+def _validate_wav(data: bytes, *, client_recording: bool = False) -> None:
     try:
         if len(data) < 44 or struct.unpack_from("<I", data, 4)[0] + 8 != len(data):
             raise ValueError
@@ -275,9 +261,19 @@ def _validate_wav(data: bytes) -> None:
             frames = audio.getnframes()
             if frames <= 0 or audio.getframerate() <= 0:
                 raise ValueError
+            if client_recording and (
+                (audio.getnchannels(), audio.getsampwidth(), audio.getframerate())
+                != (1, 2, 16000)
+                or frames > 1800 * 16000
+            ):
+                raise ImportSourceError(
+                    422, "invalid_audio", "Нужен PCM16 mono WAV 16 кГц, до 30 минут."
+                )
             expected = frames * audio.getnchannels() * audio.getsampwidth()
             if len(audio.readframes(frames)) != expected:
                 raise ValueError
+    except ImportSourceError:
+        raise
     except (EOFError, ValueError, wave.Error, struct.error):
         raise ImportSourceError(
             422, "invalid_audio", "Некорректный или неполный WAV."
@@ -316,6 +312,7 @@ def parse_upload(
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
     max_segments: int = 100,
+    recording_key: str | None = None,
 ) -> ParsedInput:
     """Parse actual content; recover per-visit failures without dropping good visits."""
     if max_bytes <= 0 or max_segments <= 0:
@@ -330,7 +327,9 @@ def parse_upload(
     txt_boundary_required = False
     if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
         media_format: MediaFormat = "wav"
-        _validate_wav(data)
+        _validate_wav(data, client_recording=recording_key is not None)
+    elif recording_key is not None:
+        raise ImportSourceError(415, "unsupported_media_type", "Нужен WAV.")
     elif _is_mp3(data):
         media_format = "mp3"
     else:
@@ -340,21 +339,14 @@ def parse_upload(
                 415, "unsupported_media_type", "Формат аудио не подтверждён."
             )
     if media_format == "wav" or media_format == "mp3":
-        from .demo_audio import TeachingTranscriptionAdapter
-
+        if transcriber is None:
+            raise ImportSourceError(422, "transcription_failed", "STT не настроен.")
         try:
-            transcription = TeachingTranscriptionAdapter().transcribe(
-                data, media_format=media_format
-            )
-        except ImportSourceError:
-            if transcriber is None:
-                raise
-            try:
-                transcription = transcriber.transcribe(data, media_format=media_format)
-            except Exception:
-                raise ImportSourceError(
-                    422, "transcription_failed", "Не удалось получить расшифровку."
-                ) from None
+            transcription = transcriber.transcribe(data, media_format=media_format)
+        except Exception:
+            raise ImportSourceError(
+                422, "transcription_failed", "Не удалось получить расшифровку."
+            ) from None
         try:
             normalized = Transcript.model_validate(
                 transcription.transcript.model_dump()
@@ -373,7 +365,7 @@ def parse_upload(
                 "sourceCoverage": audio_coverage.value,
             }
         ]
-        source_id = fingerprint
+        source_id = recording_key or fingerprint
         multi = False
     else:
         try:
@@ -381,7 +373,7 @@ def parse_upload(
         except UnicodeError:
             status = 422 if suffix in {".txt", ".json"} else 415
             raise ImportSourceError(
-                status, "invalid_encoding", "Нужен текст UTF-8 или учебное аудио."
+                status, "invalid_encoding", "Нужен текст UTF-8 или аудио."
             ) from None
         if any(ord(char) < 32 and char not in "\r\n\t" for char in text):
             raise ImportSourceError(
@@ -394,8 +386,10 @@ def parse_upload(
                 if not isinstance(document, dict):
                     raise ValueError
                 json_source_id = document.get("sourceId")
-                if not isinstance(json_source_id, str) or not _utf8_identifier(
-                    json_source_id
+                if (
+                    not isinstance(json_source_id, str)
+                    or not _utf8_identifier(json_source_id)
+                    or json_source_id.startswith("recording:")
                 ):
                     raise ValueError
                 source_id = json_source_id

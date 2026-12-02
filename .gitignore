@@ -31,8 +31,6 @@ coverage/
 # Local logs and temporary files
 .local/
 *.wav
-# Authored synthetic speech only; real recordings stay ignored.
-!examples/audio/visits-20/*.wav
 *.mp3
 *.m4a
 *.flac

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .capture import tokens
+from .phrases import tokens
 from .stt import Segment, Transcription
 
 STT_MODEL = "v3_e2e_rnnt"
@@ -353,7 +353,7 @@ def main(argv=None):
         parser.error("Укажите название или путь к модели в --model")
     logging.basicConfig(level=logging.INFO)
     if shutil.which("ffmpeg") is None:
-        print("FFmpeg не найден в PATH. Установите его по инструкции docs/audio.md.")
+        print("FFmpeg не найден в PATH. Проверьте запуск по инструкции docs/docker.md.")
         return 2
     try:
         engine = GigaAMEngine(

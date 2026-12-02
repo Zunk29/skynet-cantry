@@ -8,7 +8,7 @@ from pathlib import Path
 from skynet_llm import analyze_txt
 from skynet_llm.agent import parse_consultation
 
-from .capture import phrase_in
+from .phrases import phrase_in
 from .storage import process_lock, read_json, utc_now, write_json
 from .stt import Transcription, identify, transcribe
 
